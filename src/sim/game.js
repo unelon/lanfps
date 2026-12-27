@@ -1,5 +1,6 @@
 // Match rules: rounds, economy, combat, grenades and the bomb. No rendering in here.
 import { World } from './world.js';
+import { isStench, openTin, stepStench, stenchRadius } from './herring.js';
 import { Nav } from './nav.js';
 import { W, GEAR, GRENADES, THICK, VORTEX, FART, TRAP, MAYFLY, CANOPY, BARE, SHOVE_MAX, costOf, offer, damage, shieldOf, spreadOf } from './weapons.js';
 import { gadgets } from './gadgets.js';
@@ -483,6 +484,7 @@ export class Game {
       blindStart: 0,
       slowUntil: 0,
       poisonAt: -9,
+      stenchAt: -9,
       use: null,
       fly: null,
       bomb: false,
@@ -2403,6 +2405,8 @@ export class Game {
         }
         this.clouds.push({ kind: 'burn', x: s.x, y: gy, z: s.z, r: 2.3, t0: this.time, t1: this.time + 4.5, by: s.by, side: s.side, acc: {} });
         this.emit('burst', { x: s.x, y: s.y, z: s.z });
+      } else if (s.id === 'herring' || (this.herringRoom && s.id === 'poison')) {
+        openTin(this,s,gy);
       } else if (s.id === 'poison') {
         this.clouds.push({ kind: 'poison', x: s.x, y: gy, z: s.z, r: 3.7, t0: this.time, t1: this.time + 8, by: s.by, side: s.side, acc: {} });
         this.emit('cloud', { kind: 'poison', x: s.x, y: gy, z: s.z });
@@ -2713,6 +2717,10 @@ export class Game {
   }
   stepClouds(dt) {
     for (const c of this.clouds) {
+      if (isStench(c)) {
+        stepStench(this,c);
+        continue;
+      }
       if (c.kind === 'vortex' && this.time >= c.t1 - dt * 0.5 && !c.shut) {
         c.shut = true;
         c.t1 = this.time;
@@ -2746,7 +2754,7 @@ export class Game {
       if (c.kind !== 'fog' && c.kind !== 'poison') continue;
       const age = this.time - c.t0;
       if (age < 0.5) continue;
-      const r = c.kind === 'fog' ? c.r * 0.88 : c.r * 0.45,
+      const r = isStench(c) ? stenchRadius(c,this.time)*.92 : c.kind === 'fog' ? c.r * 0.88 : c.r * 0.45,
         cy = c.y + 1.3;
       const dx = bx - ax,
         dy = by - ay,

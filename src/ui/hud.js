@@ -1,6 +1,7 @@
 // Everything drawn over the world: status, shop, scoreboard, messages.
 import { W, GEAR, SHOP, GRENADES, MAYFLY, costOf, offer, spreadOf } from '../sim/weapons.js';
 import { RULES } from '../sim/game.js';
+import { skinId } from '../sim/herring.js';
 import { sites, bridges, map, GW, GH } from '../sim/map.js';
 import { bent, lifted } from '../render/bend.js';
 import { planetMap } from '../render/planet.js';
@@ -402,7 +403,8 @@ export class Hud {
     S(T[5], 'mc', mc, 'className');
     S(T[5], 'mt', mt, 'innerHTML');
     this.radar(v);
-    S(q.place, 'pl', g.place(v.fly || v));
+    const area = g.place(v.fly || v);
+    S(q.place, 'pl', map.areas?.[area] || area);
     S(q.money, 'g', `$${(me.driver || me).money.toLocaleString('en')}`);
     const [h, a] = q.life.children;
     S(h.children[0], 'hp', Math.max(0, v.hp));
@@ -418,7 +420,7 @@ export class Hud {
     );
     S(a.querySelector('u').style, 'aw', Math.min(100, v.armor + guard) + '%', 'width');
     const it = g.held(v),
-      w = it && W[it.id];
+      w = it && W[skinId(g,it.id)];
     S(q.fps, 'fpc', opt.showFps ? 'sh' : 'hide', 'className');
     if (opt.showFps) S(q.fps, 'fpt', this.fps ? this.fps + ' frames a second' : '');
     S(q.arm.children[0], 'wn', w ? w.name : '');
@@ -440,7 +442,7 @@ export class Hud {
           GRENADES.filter((k) => v.nades.includes(k))
             .map((k) =>
               (k === 'trap' ? [k] : v.nades.filter((x) => x === k))
-                .map(() => `<em style="background:#${W[k].color.toString(16).padStart(6, '0')}"></em>`)
+                .map(() => `<em style="background:#${W[skinId(g, k)].color.toString(16).padStart(6, '0')}"></em>`)
                 .join(''),
             )
             .join(''),
@@ -724,7 +726,7 @@ export class Hud {
       (c, a) =>
         `<div class="${this.cat === a ? 'open' : ''}"><h3><kbd>${a + 1}</kbd>${c.title}</h3>${c.items
           .map((id) => {
-            const as = offer(id, p),
+            const as = skinId(g, offer(id, p)),
               x = W[as] || GEAR[as];
             if (x.team && x.team !== p.team) return '';
             const n =
@@ -734,14 +736,14 @@ export class Hud {
                   return !y.team || y.team === p.team;
                 })
                 .indexOf(id) + 1;
-            return `<button class="it ${g.whyNot(p, id) ? 'no' : ''} ${own(offer(id, p)) || (p.prim && p.prim.id === x.twin) || as !== id ? 'have' : ''}" data-id="${id}"><kbd>${n}</kbd>${icon(as)}<span class="nm">${x.name}<small>$${costOf(id, p)}</small></span></button>`;
+            return `<button class="it ${g.whyNot(p, id) ? 'no' : ''} ${own(offer(id, p)) || (p.prim && p.prim.id === x.twin) || offer(id, p) !== id ? 'have' : ''}" data-id="${id}"><kbd>${n}</kbd>${icon(as)}<span class="nm">${x.name}<small>$${costOf(id, p)}</small></span></button>`;
           })
           .join('')}</div>`,
     ).join('')}<aside>${this.detail(i)}</aside></div>`;
   }
   detail(i) {
     const why = i && this.g.whyNot(this.me, i);
-    i = i && offer(i, this.me);
+    i = i && skinId(this.g, offer(i, this.me));
     const d = i && (W[i] || GEAR[i]);
     if (!d) return `<p>Press a number for the group, then a number for the item. Or click.</p><p>${K('buy')} closes the shop.</p>`;
     const bar = (t, v) => `<div class="br"><span>${t}</span><i><u style="width:${Math.round(Math.max(0.03, Math.min(1, v)) * 100)}%"></u></i></div>`;

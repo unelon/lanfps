@@ -1,11 +1,23 @@
 # LAN FPS
 
-A template for multiplayer first-person shooters in the browser: two teams of five, a bomb, bots, a shop, and matches over WiFi. Everything works, but nothing has a look yet. The players are plain boxes, the weapons are fruits and turds, and the game is silent, so you can put your own skins, weapons, maps and sounds on top.
+A multiplayer first-person shooter in the browser: two teams of five, a bomb, bots, a shop, and matches over WiFi. It began as an empty template, and then everyone added what they felt like. Nothing is ever taken out. The guns are real ones with a fruit or a turd on top, the soldiers ride elephants, and one of the four maps is a face.
+
+**Udpost 07** is a research station in a rainforest, on the same plan as the Arena, with models, light and textures of its own. See [GRAFIK.md](GRAFIK.md) for graphics settings, asset sources and test results.
+
+**Surströmming** costs $400 and is the last of the grenades in the shop. Its green cloud pushes everyone who enters it away and sways their view for three seconds. On WiFi you can also select **Surströmming instead of gas** when you create the server, and then it takes the place of the gas grenade in that room.
+
+## Controls and audio
+
+Open **Settings → Controls** to adjust **Zoom sensitivity ratio**. The default of 1.000 preserves both zoom speeds. Each action accepts one primary key and two alternatives. Choose **Jump with Space + Wheel up + Wheel down** to reassign both wheel directions from weapon switching to jumping. You can still select weapons with the number keys. Settings persist in this browser.
+
+The jump sound and three alternating local damage voices use the effects volume. The bomb track starts when planting finishes and follows the live 40-second fuse. Its impact and tail are part of the same recording. Defusing cuts it off. Adjust it under **Settings → Sound → Music**. Audio starts after the first click.
 
 ## Start
 
+On Windows, double-click **Start spil.cmd**. For a manual start, use Node.js 22.12 or newer.
+
 ```bash
-npm install
+npm ci
 ```
 
 ```bash
@@ -34,7 +46,7 @@ It prints the address the others open in their browser. One machine holds the ma
 
 - Rounds, sides, money, a shop, planting and defusing, overtime
 - 28 weapons and a bomb, covering bullets, bows, throwing, melee, rockets, beams, waves, homing shots and more
-- 8 grenades: flash, fire, gas, smoke, bouncing, slow field, vortex, and the Bigfart-nade that pushes everyone out
+- 9 grenades: flash, fire, gas, smoke, bouncing, slow field, vortex, the Bigfart-nade that pushes everyone out, and Surströmming that pushes them away and makes them dizzy
 - An umbrella in eight colours, held open in front of you as a shield until it tears
 - A beam trap for the walls, which goes off when an enemy crosses its beam
 - The Mayfly, a drone you fly yourself, which explodes when it crashes
@@ -76,7 +88,7 @@ It prints the address the others open in their browser. One machine holds the ma
 
 **Music.** `src/music.js` holds every note and drum hit, all written for this game, and mixes them in a worker. No recordings and no borrowed tunes. `src/heaven.js` is the speaker: `loudness` says how loud it is where you stand. The Music slider in the settings turns it down.
 
-**What weapons look like.** `makeWeapon(id)` in `src/render/weapons.js` returns `{ group, muzzle }`. Return your own model there, and it appears in the hand, on the ground and in the shop. The fruits and turds are in `src/render/fruit.js`, one entry each in `FRUIT`; a weapon without an entry gets a plain shape.
+**What weapons look like.** `makeWeapon(id)` in `src/render/weapons.js` returns `{ group, muzzle }`. Return your own model there, and it appears in the hand, on the ground and in the shop. The steel ones come from `public/harbor/harbor.glb`, and `ON` in `weapons.js` says where on each its fruit sits. The fruits and turds are in `src/render/fruit.js`, one entry each in `FRUIT`; a weapon without an entry gets a plain shape.
 
 **Players.** `Body` in `src/render/people.js`. Keep the head where `headOf` in `src/sim/game.js` puts it, because that is where headshots count. An open umbrella stops shots where `canopyOf` puts it.
 
@@ -94,10 +106,10 @@ It prints the address the others open in their browser. One machine holds the ma
 
 **The Face Planet.** A round map with rules of its own. The match runs on a flat plan, and `src/sim/ball.js` lays it around a ball: `src/render/bend.js` does that for the picture, and the map's `setup` in `src/sim/hazards.js` for shots and sight. The shape of the face is in `src/sim/maps/planet.js` and its look in `src/render/planet.js`, which stretches a photo around the ball. The photo is `public/planet.jpg`. It is not in git, because it is of a real person: without it you get a drawn face. To use another photo, change the points in `src/render/photo.js`. The cans, sausages, old ladies and toilet paper are in `src/sim/hazards.js` and `src/render/hazards.js`; the numbers at the top of the first one set how many there are.
 
-**Sounds.** Put files in `public/sounds` and name them in `SOUNDS` in `src/audio.js`. The list of names the game plays is right below it. For example:
+**Sounds.** Put files in `public/sounds` and add them to `SOUNDS` in `src/audio.js`. Keep the `hurt`, `jump` and `bombRiser` that are there. The list of names the game plays is right below it. For example:
 
 ```js
-export const SOUNDS = { shot: 'shot.mp3', 'shot.rifle': 'rifle.mp3' };
+Object.assign(SOUNDS, { shot: 'shot.mp3', 'shot.rifle': 'rifle.mp3' });
 ```
 
 **Rules.** Round time, money and rounds to win are in `RULES` at the top of `src/sim/game.js`.

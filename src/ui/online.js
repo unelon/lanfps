@@ -1,5 +1,6 @@
 // Screens for playing together: the list of servers, choosing a side, and the host menu.
 import { opt, save } from '../settings.js';
+import { FISH_ROOM } from '../sim/herring.js';
 const el = (h, p) => {
   const t = document.createElement('template');
   t.innerHTML = h.trim();
@@ -19,7 +20,7 @@ export class Lobby {
         maps,
       )
         .map((m) => `<button type="button" data-v="${m}"><span><b>${maps[m][0]}</b></span></button>`)
-        .join('')}</div><button class="go" type="submit">Create</button><p class="err atk"></p></form></div>`,
+        .join('')}</div><label class="fish"><input type="checkbox" name="fish"> Surströmming instead of gas (Udpost 07 host)</label><button class="go" type="submit">Create</button><p class="err atk"></p></form></div>`,
     );
     const f = (this.f = this.n.querySelector('form'));
     f.who.value = opt.name === 'You' ? '' : opt.name;
@@ -35,7 +36,8 @@ export class Lobby {
       if (!this.named()) return;
       snd.start();
       snd.ui();
-      net.send({ k: 'make', who: opt.name, name: f.srv.value.trim() || `${opt.name}’s server`, map: this.map });
+      const name = f.srv.value.trim() || `${opt.name}’s server`;
+      net.send({ k: 'make', who: opt.name, name: (f.fish.checked?FISH_ROOM:'')+name, map: this.map });
     });
     this.n.addEventListener('click', (e) => {
       const m = e.target.closest('.maps button'),

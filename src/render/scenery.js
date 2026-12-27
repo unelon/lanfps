@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { sites, map as plan } from '../sim/map.js';
 import { buildPlanet } from './planet.js';
 import { faceWalls, PLAIN } from './walls.js';
+import { buildStation } from './station.js';
 
 // the material names used in src/sim/maps
 // A material is a colour, or [colour, the name of a picture in PICTURES]. The plain grid is used when no picture is named.
@@ -237,6 +238,7 @@ function sign(letter, s) {
 
 export function buildScenery(world, scene) {
   if (plan.id === 'planet') return buildPlanet(world, scene);
+  if (plan.id === 'udpost') return buildStation(world, scene);
   const root = new THREE.Group(),
     pics = {},
     by = {};

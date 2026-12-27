@@ -3,8 +3,9 @@ import { GW, GH, CELL, zonesOf, resize } from './kit.js';
 import * as arena from './maps/arena.js';
 import * as qanat from './maps/qanat.js';
 import * as planet from './maps/planet.js';
+import * as udpost from './maps/udpost.js';
 export { GW, GH, CELL };
-export const MAPS = { planet, arena, qanat };
+export const MAPS = { planet, udpost, arena, qanat };
 export let map, zones, facing, sites, spawns, buyZones, sunDir, holds, routes, lobs, bridges, buildMap;
 export function useMap(id) {
   map = MAPS[id] || arena;

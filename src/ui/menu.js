@@ -66,7 +66,11 @@ export class Settings {
       } else if (key) this.wait(key);
       else if (act) {
         this.snd.tap();
-        if (act.dataset.act === 'keys') {
+        if (act.dataset.act === 'wheelJump') {
+          for (const [slot, code] of ['Space','WheelUp','WheelDown'].entries()) bind('jump',slot,code);
+          this.note = 'Jump uses Space and both wheel directions. Each input can have one action.';
+          this.apply('keys');
+        } else if (act.dataset.act === 'keys') {
           resetKeys();
           this.note = 'All keys are back where they were.';
           this.apply('keys');
@@ -92,14 +96,24 @@ export class Settings {
       if (e.target.type === 'range') {
         this.set(k, +e.target.value, true);
         const o = r.querySelector('output');
-        o.textContent = show(opt[k], e.target.dataset.u);
+        if (o) o.textContent = show(opt[k], e.target.dataset.u);
+        else r.querySelector('input[type=number]').value=opt[k].toFixed(3);
         fill(e.target);
+      } else if(e.target.type==='number' && k==='zsens'){
+        if(!e.target.value || !e.target.validity.valid)return;
+        this.set(k,e.target.valueAsNumber,true);
+        const range=r.querySelector('input[type=range]');
+        range.value=opt[k];
+        fill(range);
       } else if (e.target.type === 'text') {
         opt.name = e.target.value.replace(/[<>&]/g, '').slice(0, 16) || 'You';
         save();
         this.apply('name');
       }
       this.cross();
+    });
+    n.addEventListener('focusout',e=>{
+      if(e.target.type==='number') e.target.value=opt.zsens.toFixed(3);
     });
     n.addEventListener('pointerover', (e) => {
       if (e.target.closest('button') && e.target !== this.over) {
@@ -116,7 +130,7 @@ export class Settings {
       const [id, slot] = this.at;
       if (c !== 'Escape') {
         const from = bind(id, slot, c === 'Backspace' || c === 'Delete' ? '' : c);
-        this.note = from ? `${keyName(c)} was “${labelOf(from)}”. That now needs a new key.` : '';
+        this.note = from ? `${keyName(c)} moved from “${labelOf(from)}” to “${labelOf(id)}”.` : '';
         this.lost = from;
         this.apply('keys');
       }
@@ -145,7 +159,6 @@ export class Settings {
     opt[k] = v;
     if (k === 'quality' && PRESET[v]) {
       Object.assign(opt, PRESET[v]);
-      for (const q in PRESET[v]) this.apply(q);
     } else if (k in PRESET.high) {
       opt.quality = Object.keys(PRESET).find((p) => Object.entries(PRESET[p]).every(([a, b]) => opt[a] === b)) || 'custom';
       if (quiet) this.n.querySelectorAll('[data-k=quality] [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === opt.quality));
@@ -166,6 +179,8 @@ export class Settings {
       TABS[this.tab][1]
         .map(([k, label, kind, ...a]) => {
           const row = (h, c = '') => `<div class="rw ${c}" data-k="${k}"><span>${label}</span>${h}</div>`;
+          if(kind==='ratio')return row(
+            `<div class="sl"><input type="range" aria-label="${label}" min="${a[0]}" max="${a[1]}" step="${a[2]}" value="${opt[k]}"><input type="number" aria-label="Exact zoom sensitivity ratio" min="${a[0]}" max="${a[1]}" step="${a[2]}" value="${opt[k].toFixed(3)}"></div>`);
           if (kind === 'range')
             return row(
               `<div class="sl"><input type="range" aria-label="${label}" min="${a[0]}" max="${a[1]}" step="${a[2]}" value="${opt[k]}" data-u="${a[3]}"><output>${show(opt[k], a[3])}</output></div>`,
@@ -175,7 +190,6 @@ export class Settings {
           if (kind === 'pick')
             return row(
               `<div class="opts">${a[0]
-                .filter((o) => o[0] !== 'custom' || opt.quality === 'custom')
                 .map(([v, t]) => `<button data-v="${v}" class="${opt[k] == v ? 'on' : ''}">${t}</button>`)
                 .join('')}</div>`,
             );
@@ -188,13 +202,15 @@ export class Settings {
           if (kind === 'cross') return '<div class="chbox"><div class="cr"><i></i><i></i><i></i><i></i><i></i><b></b></div></div>';
           if (kind === 'keys')
             return (
-              `<p class="note">${this.note || 'Click a key to change it. Backspace clears it, Escape leaves it as it was.'}</p>` +
+              `<p class="note">${this.note || 'Click a binding to change it. Backspace clears it. Escape cancels.'}</p>
+              <button class="lnk" data-act="wheelJump">Jump with Space + Wheel up + Wheel down</button>
+              <div class="bindings"><b>Primary</b><b>Alternate 1</b><b>Alternate 2</b></div>` +
               ACTIONS.map(
                 ([g, L]) =>
                   `<h3>${g}</h3>` +
                   L.map(
                     ([id, t]) =>
-                      `<div class="rw ky ${this.lost === id && !opt.keys[id].some((c) => c) ? 'lost' : ''}"><span>${t}</span><div>${[0, 1].map((s) => `<button data-key="${id}" data-slot="${s}">${keyName(opt.keys[id][s]) || '&nbsp;'}</button>`).join('')}</div></div>`,
+                      `<div class="rw ky ${this.lost === id && !opt.keys[id].some((c) => c) ? 'lost' : ''}"><span>${t}</span><div>${[0, 1, 2].map((s) => `<button aria-label="${t}, binding ${s+1}" data-key="${id}" data-slot="${s}">${keyName(opt.keys[id][s]) || '&nbsp;'}</button>`).join('')}</div></div>`,
                   ).join(''),
               ).join('')
             );

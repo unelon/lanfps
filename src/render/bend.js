@@ -58,11 +58,37 @@ put(
   'vec4 mvPosition = modelViewMatrix[ 3 ];',
   `vec4 mvPosition = ${on} ? viewMatrix * vec4( ballPlace( modelMatrix[ 3 ].xyz ), 1.0 ) : modelViewMatrix[ 3 ];`,
 );
+// for shaders that are written by hand: viewOf(place on the plan) instead of modelViewMatrix * place
+export const VIEW = `${GLSL}
+vec4 viewOf(vec3 p) {
+  return uBall.z > 0.5 && projectionMatrix[2][3] == -1.0 ? viewMatrix * vec4(ballPlace((modelMatrix * vec4(p, 1.0)).xyz), 1.0) : modelViewMatrix * vec4(p, 1.0);
+}
+`;
 export function bendable(shader) {
+  if (shader.vertexShader.startsWith('#define BALL')) return;
   Object.assign(shader.uniforms, U);
   shader.vertexShader = '#define BALL\n' + shader.vertexShader;
 }
-THREE.Material.prototype.onBeforeCompile = bendable;
+// Every material bends, also one that sets an onBeforeCompile of its own
+const M = THREE.Material.prototype,
+  own = new WeakMap(),
+  bends = new WeakMap();
+Object.defineProperty(M, 'onBeforeCompile', {
+  configurable: true,
+  get() {
+    return bends.get(this) || bendable;
+  },
+  set(f) {
+    own.set(this, f);
+    bends.set(this, function (shader, renderer) {
+      bendable(shader);
+      f.call(this, shader, renderer);
+    });
+  },
+});
+M.customProgramCacheKey = function () {
+  return String(own.get(this) || '');
+};
 
 let active = false,
   eye = [MID, MID],

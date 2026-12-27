@@ -849,9 +849,14 @@ export const W = {
   },
   // what is in your hands while you fly it
   pad: { name: 'Mayfly', slot: 4, mode: 'none', short: 'Flying', move: 6.3 },
+  herring: {
+    name: 'Surströmming', slot: 4, cost: 400, max: 1, mode: 'grenade', short: 'Repels',
+    color: 0xabed37, move: 6.3,
+    about: 'A tin of fermented herring. Green gas pushes anyone entering it back and makes them dizzy for 3 seconds. No damage.',
+  },
 };
 for (const k in W) W[k].id = k;
-export const GRENADES = ['blind', 'fire', 'poison', 'fog', 'bouncer', 'slowfield', 'bigfart', 'vortex', 'trap', 'mayfly'];
+export const GRENADES = ['blind', 'fire', 'poison', 'fog', 'bouncer', 'slowfield', 'bigfart', 'vortex', 'trap', 'mayfly', 'herring'];
 // time runs this slow inside a stolen slowfield: for feet, and for things in the air
 export const THICK = { walk: 0.42, air: 0.16 },
   FART = { r: 4.3, out: 7.5 },
@@ -902,7 +907,7 @@ export const SHOP = [
   { title: 'Heavy', items: ['cluster', 'charge', 'sniper', 'launcher', 'fpv'] },
   { title: 'Gear', items: ['vest', 'helm', 'kit', 'fastkit', 'saddle', 'barding', 'goat', 'elephant', 'pelican'] },
   { title: 'Gadgets', items: ['shield', 'umbrella', 'crate', 'turret', 'trap', 'mayfly', 'antigrav'] },
-  { title: 'Grenades', items: ['blind', 'fire', 'poison', 'fog', 'bouncer', 'slowfield', 'bigfart', 'vortex'] },
+  { title: 'Grenades', items: ['blind', 'fire', 'poison', 'fog', 'bouncer', 'slowfield', 'bigfart', 'vortex', 'herring'] },
 ];
 // what buying this really gives you: a second sniper makes a pair
 export const offer = (id, p) => (W[id]?.twin && p?.prim?.id === id ? W[id].twin : id);

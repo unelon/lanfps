@@ -1,8 +1,12 @@
 import { MADE } from './beatbox.js';
-// Every sound in the game is played by name. The only one so far is made by code (beatbox.js): put files in public/sounds and name them here.
+// Every sound in the game is played by name: a file in public/sounds that is named here, or one made by code (beatbox.js).
 // A name with a dot falls back to the part before it: 'shot.rifle' uses 'shot' until it has a sound of its own.
 //   export const SOUNDS = { shot: 'shot.mp3', 'shot.rifle': ['rifle1.mp3', 'rifle2.mp3'], step: 'step.mp3' };
-export const SOUNDS = {};
+export const SOUNDS = {
+  hurt: ['av-1.mp3','av-2.mp3','av-3.mp3'],
+  jump: 'jump.mp3',
+  bombRiser: 'bombe-riser.mp3',
+};
 /* The names the game plays. A part in <> is optional detail.
   Weapons   shot.<weapon>  swing.<weapon>  reload.<weapon>  deploy.<weapon>  dry  draw.<weapon>  pull  throw  zoom  whizz  caught  pickup
   Hits      impact.<material>  flesh.<head|vest|body>  hit.<head|body>  kill.<head|body>  hurt  death  broke  block  tear
@@ -11,7 +15,7 @@ export const SOUNDS = {};
   Traps     trap.set  trap.on  burst.trap
   Drone     drone.up  drone.hum  drone.down  burst.mayfly
   Special   lightning  build.<crate|turret>  wreck.<crate|turret>  shot.turretshot  clang
-  Bomb      plant  defuse  planted  defused  beep  explode
+  Bomb      plant  defuse  planted  bombRiser  defused  beep  explode
   Match     countdown  go  win  lose  takeover  radio
   Menus     hover  tap  click  page  buy  refuse                                                             */
 
@@ -70,10 +74,18 @@ export class Sound {
   }
 
   // at: a player or a place {x, y, z}; leave it out for sounds in your own head. far: how many metres it carries
-  play(name, at = null, { vol = 1, rate = 1, far = 60, bus = 'fx', loop = false } = {}) {
+  play(name, at = null, { vol = 1, rate = 1, far = 60, bus = 'fx', loop = false, offset = 0 } = {}) {
     if (!this.c || this.c.state !== 'running') return null;
-    const pick = [SOUNDS[name] ?? SOUNDS[name.split('.')[0]]].flat(),
-      buffer = this.files.get(pick[Math.floor(Math.random() * pick.length)]) || this.made(name);
+    const clip = SOUNDS[name] ?? SOUNDS[name.split('.')[0]];
+    let key = Array.isArray(clip) ? clip[Math.floor(Math.random() * clip.length)] : clip;
+    if (name === 'hurt') {
+      // Multiple shotgun pellets in one frame should produce one voice.
+      if (this.c.currentTime - (this.lastHurt ?? -1) < 0.145) return null;
+      const next = Math.floor(Math.random() * 2) + 1;
+      this.pain = this.pain === undefined ? Math.floor(Math.random() * 3) : (this.pain + next) % 3;
+      key = clip[this.pain];
+    }
+    const buffer = this.files.get(key) || this.made(name);
     if (!buffer) return null;
     const s = this.c.createBufferSource(),
       g = this.c.createGain();
@@ -94,10 +106,32 @@ export class Sound {
       g.connect(p);
       p.connect(this.bus[bus]);
     } else g.connect(this.bus[bus]);
-    s.start();
+    s.start(0, offset);
+    if(name==='hurt')this.lastHurt=this.c.currentTime;
     this.playing.add(s);
     s.onended = () => this.playing.delete(s);
     return s;
+  }
+  // The uncut track hits at 40s and rings out after detonation. Follow the
+  // live planting timestamp, including late joins, delayed decoding and pauses.
+  syncBomb(bomb, time) {
+    const active = bomb?.state === 'planted' || bomb?.state === 'done';
+    const elapsed = active ? time - bomb.t0 : -1;
+    const track = this.riser;
+    if (!active && !track) return;
+    const buffer = this.files.get(SOUNDS.bombRiser);
+    const ready = this.c?.state === 'running' && elapsed >= 0 && elapsed < buffer?.duration;
+    if (track) {
+      // Ignore normal frame/audio quantum jitter. A long stalled frame can
+      // leave the free-running audio clock ahead of the local simulation.
+      if (ready && track.t0 === bomb.t0 && Math.abs(this.c.currentTime - track.start - elapsed) < .06) return;
+      track.source.stop();
+      this.riser = null;
+    }
+    if (!ready) return;
+    const start = this.c.currentTime - elapsed;
+    const source = this.play('bombRiser', null, { bus: 'music', offset: elapsed });
+    if (source) this.riser = { source, start, t0: bomb.t0 };
   }
   // where your ears are
   listen(x, y, z, yaw) {

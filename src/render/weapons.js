@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { W, CANOPY } from '../sim/weapons.js';
 import { SPECIAL } from './gadgets.js';
 import { FRUIT, fruit } from './fruit.js';
+import { model, meshFor } from './models.js';
+import { herring } from './tin.js';
 
 const DARK = 0x33383e,
   GREY = 0x6c757d,
@@ -379,15 +381,81 @@ function giantRoach(group) {
     joint([s * 0.046, 0, 0.126], [s * 0.08, 0.024, 0.214], 0.011, dark);
   }
 }
+// ---- the steel ones, made in Blender (art/harbor.py)
+const paint = {};
+const gear = { helm: 'helmet', vest: 'plate', kit: 'kit', bomblet: 'grenade' };
+function steel(id, lod) {
+  const group = new THREE.Group();
+  const grenade = W[id]?.mode === 'grenade';
+  const base = grenade ? 'grenade' : id === 'dual' ? 'pistol' : gear[id] || id;
+  const color = grenade ? (paint[id] ||= new THREE.Color(W[id].color)) : undefined;
+  const body = model(base, color,lod);
+  group.add(body);
+  const pistol = ['pistol','bolter','dart'].includes(base);
+  const rifle = ['carbine','cryo','shotgun'].includes(base);
+  const slide=pistol ? body : null;
+  if(pistol) group.add(model(base+'Frame'));
+  const magazine = pistol || rifle ? model(pistol?'smallMag':'magazine',undefined,lod) : null;
+  if(magazine) group.add(magazine);
+  const bolt=!lod && ['rifle','carbine','smg','cryo','shotgun','sniper'].includes(id)?model('bolt'):null;
+  if(bolt) group.add(bolt);
+  const muzzle = [...(body.userData.muzzle || [0,0,0])];
+  if (['smg','sniper','rifle'].includes(id)) {
+    group.add(model(id+'Mod'));
+    muzzle[2] -= .064;
+  }
+  if (id === 'dual') {
+    body.position.x = -.105;
+    for (const o of group.children) o.position.x=-.105;
+    for(const piece of ['pistol','pistolFrame','smallMag']) {
+      const second=model(piece,undefined,lod);
+      second.position.x=muzzle[0]=.105;
+      group.add(second);
+    }
+  }
+  return { id, group, muzzle, slide, magazine, bolt, body };
+}
+// Every gun is steel and fruit at once: the fruit sits on the steel one.
+// How: [size, x, y, z, turned over x, y, z]. z counts from the middle of the gun
+const ON = {
+  pistol: [0.55, 0, 0.055, -0.02],
+  dual: [0.6, 0, 0.055, -0.03],
+  dart: [0.6, 0, 0.06, -0.03],
+  bolter: [0.55, 0, 0.055, -0.02],
+  sniper: [0.55, 0, 0.12, -0.02],
+  charge: [0.6, 0, 0.13, -0.02],
+  shortbow: [1, 0.012, 0, 0],
+  longbow: [1, 0.012, 0, 0],
+  javelin: [0.9, 0, 0.028, 0.02],
+  boomerang: [0.9, 0, 0.03, 0],
+  knife: [0.75, 0, 0.03, -0.02],
+  baton: [0.8, 0, 0.035, -0.06],
+  hammer: [0.9, 0, 0.05, 0],
+  bomb: [0.8, 0, 0.05, 0],
+};
+function both(id, lod) {
+  const w = steel(id, lod),
+    { mesh } = fruit(id),
+    [k, x, y, z, a = 0, b = 0, c = 0] = ON[id] || ON[W[id]?.mode] || [0.6, 0, 0.09, -0.06];
+  mesh.castShadow = true;
+  mesh.scale.setScalar(k);
+  mesh.position.set(x, y, z);
+  mesh.rotation.set(a, b, c);
+  w.group.add(mesh);
+  w.fruit = mesh;
+  return w;
+}
 // one of these in each hand
 const PAIRS = { snipers: 'sniper' };
 // { group, muzzle }: muzzle is where shots seem to come out
 // A pair also has sides, the left and the right one, and muzzles to match
-export function makeWeapon(id) {
+// lod: '' for your own hands, 'World' for other players, 'Far' for things a long way off
+export function makeWeapon(id, lod = 'World') {
+  if (id === 'herring') return herring(lod);
   if (PAIRS[id]) {
     const group = new THREE.Group(),
       two = [-0.2, 0.2].map((x) => {
-        const one = makeWeapon(PAIRS[id]);
+        const one = makeWeapon(PAIRS[id], lod);
         one.group.position.x = x;
         group.add(one.group);
         return one;
@@ -400,6 +468,8 @@ export function makeWeapon(id) {
   if (id === 'umbrella') return makeUmbrella(group);
   if (id === 'mayfly') return makeMayfly(group);
   let far = 0;
+  const own = gear[id] || (w?.mode === 'grenade' ? 'grenade' : id === 'dual' ? 'pistol' : id);
+  if (meshFor(own)) return FRUIT[id] ? both(id, lod) : steel(id, lod);
   if (FRUIT[id]) {
     const { mesh, muzzle } = fruit(id);
     mesh.castShadow = true;
