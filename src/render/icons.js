@@ -19,7 +19,7 @@ export function makeIcons() {
   for (const id of [...Object.keys(W), ...Object.keys(GEAR)]) {
     const { group, sides } = makeWeapon(id),
       front = id in GEAR || ['boomerang', 'bomb', 'trap', 'mayfly', 'shield', 'crate', 'turret', 'dollars'].includes(id),
-      tilt = { boomerang: 1.2, dollars: 1.2, mayfly: 0.75, umbrella: 0.35, crate: 0.35 }[id] || 0,
+      tilt = { swarmbug: 0.62, boomerang: 1.2, dollars: 1.2, mayfly: 0.75, umbrella: 0.35, crate: 0.35 }[id] || 0,
       turn = { umbrella: Math.PI - 0.75, turret: Math.PI + 0.5, shield: Math.PI + 0.5 }[id] ?? (front ? 0.4 : -Math.PI / 2 - 0.25);
     group.rotation.set(tilt, turn, 0);
     // seen from the side a pair would hide behind itself

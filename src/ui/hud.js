@@ -16,7 +16,16 @@ const el = (h, p) => {
   return n;
 };
 const esc = (s) => s.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'));
-const HOW = { bomb: 'the bomb', fall: 'a fall', fire: 'Fire Grenade', burn: 'burning ground', poison: 'Gas Grenade', host: 'the host', lightning: 'lightning' };
+const HOW = {
+  idle: 'standing still',
+  bomb: 'the bomb',
+  fall: 'a fall',
+  fire: 'Fire Grenade',
+  burn: 'burning ground',
+  poison: 'Gas Grenade',
+  host: 'the host',
+  lightning: 'lightning',
+};
 Object.assign(HOW, { can: 'a diving beer can', sausage: 'a diving sausage', granny: 'an old lady on a jumping ball' });
 
 export class Hud {
@@ -401,7 +410,12 @@ export class Hud {
     S(h, 'hc', 'stat' + (v.hp <= 25 ? ' low' : ''), 'className');
     const guard = (v.guard || 0) + (v.beast || 0);
     S(a.children[0], 'ar', v.armor + guard);
-    S(a.children[1], 'al', (v.helm ? 'Vest and helmet' : guard && !v.armor ? (v.beast ? 'Elephant' : 'Mount') : 'Vest') + (guard && v.armor ? (v.beast ? ' + elephant' : ' + mount') : ''));
+    S(
+      a.children[1],
+      'al',
+      (v.helm ? 'Vest and helmet' : guard && !v.armor ? (v.beast ? 'Elephant' : 'Mount') : 'Vest') +
+        (guard && v.armor ? (v.beast ? ' + elephant' : ' + mount') : ''),
+    );
     S(a.querySelector('u').style, 'aw', Math.min(100, v.armor + guard) + '%', 'width');
     const it = g.held(v),
       w = it && W[it.id];
@@ -488,7 +502,8 @@ export class Hud {
       else if (g.canPlant(me, true)) tip = 'Hold ' + K('use') + ' to get off and plant the bomb';
       else if (g.canDefuse(me, true)) tip = 'Hold ' + K('use') + ' to get off and defuse the bomb';
       else if (g.halted(me)) tip = 'Your horse needs a moment. A saddle prevents this';
-      else if (me.mount === 'pelican' && me.ground && (g.phase === 'warmup' || (g.phase === 'live' && g.time < g.liveAt + 8))) tip = `${K('jump')} takes off, and goes up. ${K('duck')} goes down`;
+      else if (me.mount === 'pelican' && me.ground && (g.phase === 'warmup' || (g.phase === 'live' && g.time < g.liveAt + 8)))
+        tip = `${K('jump')} takes off, and goes up. ${K('duck')} goes down`;
       else if (g.phase !== 'freeze' && g.mountNear(me)) tip = K('use') + ' gets on the mount';
       else if (g.phase === 'freeze' && !this.shopOpen) tip = K('buy') + ' opens the shop';
       else if (it?.id === 'trap') tip = g.trapSpot(me) ? K('fire') + ' puts it on the wall' : 'Go close to a wall and look at it';
@@ -668,9 +683,25 @@ export class Hud {
   fillShop() {
     const g = this.g,
       p = this.me,
-      k = [p.money, p.nades.join(), p.prim?.id, p.side?.id, p.armor, p.helm, p.kit, p.fast, p.crates, p.turrets, p.saddle, p.barding, p.mount, p.beast, p.anti, this.cat, this.info].join(
-        '|',
-      );
+      k = [
+        p.money,
+        p.nades.join(),
+        p.prim?.id,
+        p.side?.id,
+        p.armor,
+        p.helm,
+        p.kit,
+        p.fast,
+        p.crates,
+        p.turrets,
+        p.saddle,
+        p.barding,
+        p.mount,
+        p.beast,
+        p.anti,
+        this.cat,
+        this.info,
+      ].join('|');
     if (this.cache.shop === k) return;
     this.cache.shop = k;
     const own = (id) =>

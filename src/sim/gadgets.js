@@ -169,7 +169,8 @@ export const gadgets = {
     if (!hit) {
       if (wall) this.emit('impact', { ...at, nx: wall.nx, ny: wall.ny, nz: wall.nz, m: wall.b.m, w, d });
       if (wall) this.batter(wall.b, 40, p);
-    } else if (this.shieldStops(hit.q, d)) this.emit('clang', { q: hit.q, ...at });
+    } else if (hit.part === 'pest') this.wound(p, hit.q, w, hit.t, 'pest', 40);
+    else if (this.shieldStops(hit.q, d)) this.emit('clang', { q: hit.q, ...at });
     else this.charm(p, hit.q, w.mind);
   },
   // p steers q for a while. p's own body stays where it is
@@ -177,6 +178,7 @@ export const gadgets = {
     const h = this.credit(p);
     if (!h.human || q.charm || p.charm || !q.alive || this.phase === 'freeze' || this.phase === 'end' || this.phase === 'over') return false;
     if (q.fly) this.letGo(q.fly, 'let');
+    q.fpv = null;
     const old = { brain: q.brain, mind: q.mind, driver: q.driver, inbox: q.inbox, human: q.human };
     if (q.use) this.emit('useStop', { p: q, kind: q.use.kind });
     if (this.objective.defuser === q) this.objective.defuser = null;
@@ -209,6 +211,7 @@ export const gadgets = {
     if (!c) return;
     const { by, h, old } = c;
     if (q.fly) this.letGo(q.fly, 'let');
+    q.fpv = null;
     q.charm = null;
     Object.assign(q, old);
     if (old.inbox) this.hushBox(old.inbox);
@@ -254,8 +257,7 @@ export const gadgets = {
   lightning(x, y, z) {
     this.emit('lightning', { x, y, z });
     for (const q of this.players)
-      if (q.alive && Math.hypot(q.x - x, q.z - z) < STORM.r && q.y > y - 3 && this.openSky(q.x, q.y + q.h + 0.05, q.z))
-        this.hurt(q, null, 999, 'lightning');
+      if (q.alive && Math.hypot(q.x - x, q.z - z) < STORM.r && q.y > y - 3 && this.openSky(q.x, q.y + q.h + 0.05, q.z)) this.hurt(q, null, 999, 'lightning');
   },
 
   // ---------------------------------------------------------------- dollar bills

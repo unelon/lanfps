@@ -371,7 +371,7 @@ export function setup(g) {
         wall = h && { t: h.t, b: h.box, nx: h.nx, ny: h.ny, nz: h.nz },
         was = gone && this.players;
       if (gone) this.players = was.filter((q) => !gone.has(q));
-      const hit = this.firstPlayer(p, ...o, d, wall ? wall.t : l, fat);
+      const hit = this.firstPlayer(p, ...o, d, wall ? wall.t : l, fat, gone);
       if (gone) this.players = was;
       const e = hit || wall;
       if (prick) this.prick(p, ...o, d, e ? e.t : l);
@@ -447,7 +447,8 @@ export function setup(g) {
       const b = e.wall;
       this.emit('impact', { x: X, y: Y, z: Z, nx: b.nx, ny: b.ny, nz: b.nz, m: b.b.m, w, d: e.d });
       this.batter(b.b, 40, p);
-    } else if (this.shieldStops(e.hit.q, e.d)) this.emit('clang', { q: e.hit.q, x: X, y: Y, z: Z });
+    } else if (e.hit.part === 'pest') this.wound(p, e.hit.q, w, e.t, 'pest', 40);
+    else if (this.shieldStops(e.hit.q, e.d)) this.emit('clang', { q: e.hit.q, x: X, y: Y, z: Z });
     else this.charm(p, e.hit.q, w.mind);
   };
   g.zap = function (p, w, x, y, z, d) {

@@ -678,6 +678,39 @@ export class Brain {
     c.s = k * dx - s * dz;
   }
   // ------------------------------------------------------------ thinking
+  // standing still costs health (stepStill in game.js), so whoever holds a place shifts their weight in time
+  fidget() {
+    const c = this.p.cmd,
+      a = (this.shift = (this.shift || 0) + 1) * 2.4;
+    if (Math.hypot(c.f || 0, c.s || 0) > 0.1) return;
+    c.f = Math.cos(a) * 0.5;
+    c.s = Math.sin(a) * 0.5;
+  }
+  // shoot at cockroaches and FPV drones that come close
+  swatPests(c, dt) {
+    const g = this.g,
+      p = this.p,
+      it = g.held(p);
+    if (!it || !it.mag || !['gun', 'auto'].includes(W[it.id].mode) || p.use || p.reloadEnd) return false;
+    const eye = g.eye(p);
+    for (const a of g.airTargets(p.army)) {
+      const x = a.x - p.x,
+        y = a.y - eye,
+        z = a.z - p.z,
+        range = Math.hypot(x, y, z);
+      const [yaw, pitch] = g.sight(p.x, eye, p.z, a.x, a.y, a.z);
+      if (range > (a.insect ? 10 : 28) || Math.abs(wrap(yaw - p.yaw)) > 1.3 || !g.world.clear(p.x, eye, p.z, a.x, a.y, a.z)) continue;
+      if (this.trackedDrone !== a) {
+        this.trackedDrone = a;
+        this.droneReady = g.time + 0.38;
+      }
+      const error = this.aim(yaw, pitch, dt, 1);
+      if (g.time >= this.droneReady && error * range < 0.31 && !p.wasFire && g.time >= p.next) c.fire = true;
+      return true;
+    }
+    this.trackedDrone = null;
+    return false;
+  }
   think(dt) {
     const g = this.g,
       p = this.p,
@@ -704,7 +737,9 @@ export class Brain {
       else this.throwing = null;
     } // letting go throws it, whatever turns up
     else if (now < this.blindT) this.panic(c, dt);
-    else if (now < this.shy && !see) {
+    else if (this.swatPests(c, dt)) {
+      // a cockroach or an FPV drone is close
+    } else if (now < this.shy && !see) {
       this.aim(this.aimYaw + 2.2, -0.2, dt, 1.4);
     } else if (this.swat(c, dt, see)) {
       /* a drone first */

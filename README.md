@@ -33,11 +33,14 @@ It prints the address the others open in their browser. One machine holds the ma
 ## What is in it
 
 - Rounds, sides, money, a shop, planting and defusing, overtime
-- 26 weapons and a bomb, covering bullets, bows, throwing, melee, rockets, beams, waves, homing shots and more
+- 28 weapons and a bomb, covering bullets, bows, throwing, melee, rockets, beams, waves, homing shots and more
 - 8 grenades: flash, fire, gas, smoke, bouncing, slow field, vortex, and the Bigfart-nade that pushes everyone out
 - An umbrella in eight colours, held open in front of you as a shield until it tears
 - A beam trap for the walls, which goes off when an enemy crosses its beam
 - The Mayfly, a drone you fly yourself, which explodes when it crashes
+- The FPV Drone: click to launch, fly it with the same keys, click again to blow it up. Only on your own against bots
+- The Cockroach Launcher: ten cockroaches in a magazine, which hunt the nearest enemy and bite. Also only against bots
+- Standing still costs health: 10 after two seconds, and 10 more every second (`stepStill` in `src/sim/game.js`)
 - A mount for each team, five seconds into the round: faster, with extra shield, and it dies with its rider. It is slow without a saddle from the shop, which also sells horse armour
 - Animals of your own from the shop: a goat (30% faster), an elephant (50% faster, 300 armour of its own, double damage to its head) and a pelican that flies
 - An anti-gravity kit: Z and X set your own gravity from 700, which is normal, down to 100

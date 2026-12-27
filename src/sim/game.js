@@ -140,6 +140,7 @@ export class Game {
     this.round = 0;
     this.history = [];
     this.players = [];
+    this.insects = [];
     this.shots = [];
     this.items = [];
     this.thrown = [];
@@ -286,6 +287,7 @@ export class Game {
     this.score = [0, 0];
     this.streak = [0, 0];
     this.history = [];
+    this.insects = [];
     this.shots = [];
     this.items = [];
     this.thrown = [];
@@ -345,6 +347,7 @@ export class Game {
     return true;
   }
   release(p) {
+    p.fpv = null;
     this.uncharm(p);
     if (!p.driver) return;
     if (p.alive) this.getOff(p); // bots do not ride
@@ -427,6 +430,7 @@ export class Game {
     this.phase = 'freeze';
     this.phaseEnd = this.time + R.freeze;
     this.liveAt = 0;
+    this.insects.length = 0;
     this.shots.length = this.items.length = this.thrown.length = this.clouds.length = this.traps.length = this.drones.length = 0;
     this.homecoming();
     this.mounts = [];
@@ -482,6 +486,8 @@ export class Game {
       use: null,
       fly: null,
       bomb: false,
+      fpv: null,
+      still: null,
       hurt: {},
       last: 2,
       nadeI: 0,
@@ -538,7 +544,7 @@ export class Game {
     return s === 1 ? !!p.prim : s === 2 ? !!p.side : s === 3 ? true : s === 4 ? p.nades.length > 0 : s === 6 ? this.stock(p).length > 0 : p.bomb;
   }
   select(p, s) {
-    if (!p.alive || p.use || p.fly) return;
+    if (!p.alive || p.use || p.fly || p.fpv) return;
     if (s === p.cur) {
       if (s === 4 && p.nades.length > 1) {
         // on to the next kind, past the rest of the same
@@ -584,6 +590,8 @@ export class Game {
     return inRect(buyZones[p.team], p.x, p.z);
   }
   whyNot(p, id) {
+    if (p.fpv) return 'Flying the drone';
+    if ((id === 'fpv' || id === 'swarmbug') && (this.online || p.brain)) return 'Local players only';
     const w = W[id],
       g = GEAR[id],
       t = (w || g).team;
@@ -645,6 +653,7 @@ export class Game {
     this.items.push({ it, x: p.x, y: p.y + 1, z: p.z, vx: d[0] * s, vy: 2, vz: d[2] * s, rest: false, at: this.time, by: p, yaw: p.yaw });
   }
   dropHeld(p) {
+    if (p.fpv) return;
     if (p.cur === 1 && p.prim) {
       this.drop(p, p.prim);
       p.prim = null;
@@ -676,10 +685,13 @@ export class Game {
     for (const k in this.councils) this.councils[k].think(dt);
     for (const p of this.players) if (p.alive && p.brain) p.brain.think(dt);
     this.separate(dt);
+    for (const p of this.players) if (p.brain && p.still && t > p.still.next - 0.8) p.brain.fidget();
     for (const p of this.players)
       if (p.inbox) this.stepRemote(p, dt);
       else if (p.alive) this.stepPlayer(p, p.cmd, dt);
+    this.stepStill();
     this.stepShots(dt);
+    this.stepInsects(dt);
     this.stepThrown(dt);
     this.stepClouds(dt);
     this.stepTraps();
@@ -838,8 +850,64 @@ export class Game {
       }
   }
 
+  // ---------------------------------------------------------------- standing still
+  // Two seconds in one place cost 10 health, and every second after that 10 more. Not while the game itself keeps you there:
+  // planting, defusing, flying a drone, steering someone else, or on a horse that has stopped
+  stepStill() {
+    const t = this.time,
+      on = this.phase === 'live' || this.phase === 'planted';
+    for (const p of this.players) {
+      if (!on || !p.alive || p.fpv || p.fly || p.use || this.players.some((o) => o.charm?.by === p) || this.halted(p)) {
+        p.still = null;
+        continue;
+      }
+      const a = p.still;
+      if (!a || Math.abs(p.x - a.x) > 0.001 || Math.abs(p.y - a.y) > 0.001 || Math.abs(p.z - a.z) > 0.001) p.still = { x: p.x, y: p.y, z: p.z, next: t + 2 };
+      else if (t > a.next + 1e-9) {
+        a.next += 1;
+        this.hurt(p, null, 10, 'idle');
+      }
+    }
+  }
   // ---------------------------------------------------------------- one player
+  flyFpv(p, c, dt) {
+    const d = p.fpv,
+      w = W.fpv;
+    const click = c.fire && !p.wasFire;
+    p.wasFire = !!c.fire;
+    if (!p.alive || !['live', 'planted', 'warmup'].includes(this.phase)) {
+      p.fpv = null;
+      return;
+    }
+    const f = c.f || 0,
+      s = c.s || 0;
+    const forward = dirOf(c.yaw, c.pitch),
+      right = dirOf(c.yaw - Math.PI / 2, 0);
+    const step = (10 * dt) / Math.max(1, Math.hypot(f, s));
+    for (const [i, k] of ['x', 'y', 'z'].entries()) {
+      const delta = (forward[i] * f + right[i] * s) * step;
+      if (!delta) continue;
+      const end = { ...d, [k]: d[k] + delta + Math.sign(delta) * 0.18 };
+      if (end.y > 0.15 && end.y < 18 && this.world.clear(d.x, d.y, d.z, end.x, end.y, end.z)) d[k] += delta;
+    }
+    if (!click) return;
+    p.fpv = null;
+    this.emit('orbBurst', { x: d.x, y: d.y, z: d.z, w, d: forward });
+    this.noise(d, 40, 'shot', p.army);
+    this.batterNear(d.x, d.y, d.z, w.blast, w.dmg, p);
+    for (const q of this.players) {
+      if (!q.alive || q.army === p.army) continue;
+      const y = q.y + q.h / 2;
+      if (Math.hypot(q.x - d.x, y - d.y, q.z - d.z) <= w.blast && this.world.clear(d.x, d.y, d.z, q.x, y, q.z)) this.hurt(q, p, w.dmg, 'fpv');
+    }
+    this.best(p);
+  }
   stepPlayer(p, c, dt) {
+    if (p.fpv) {
+      this.walk(p, { f: 0, s: 0, yaw: p.yaw, pitch: p.pitch }, dt);
+      this.flyFpv(p, c, dt);
+      return;
+    }
     if (p.fly) return this.pilot(p, c, dt);
     this.carry(p, c, dt);
     if (c.fly)
@@ -1068,6 +1136,17 @@ export class Game {
       this.doneReload(p);
       return;
     }
+    if (w.mode === 'fpv') {
+      if (c.fire && !p.wasFire && !p.use && t >= p.next && !this.online && this.phase !== 'end') {
+        p.still = null;
+        p.fpv = { x: p.x, y: this.eye(p), z: p.z, hp: 50 };
+        p.prim = null;
+        p.cur = p.side ? 2 : 3;
+        p.zoom = 0;
+      }
+      p.wasFire = !!c.fire;
+      return;
+    }
     this.useAction(p, c, dt);
     if (p.use) {
       p.wasFire = c.fire;
@@ -1217,7 +1296,28 @@ export class Game {
       const a = this.rand() * 6.283,
         r = Math.sqrt(this.rand()) * sp;
       const d = dirOf(p.yaw + p.punchY + Math.cos(a) * r, p.pitch + p.punchP + Math.sin(a) * r);
-      if (w.beam) this.beam(p, w, p.x, e, p.z, d, w.dmg * pow, pow);
+      if (w.id === 'swarmbug') {
+        const heading = dirOf(p.yaw + Math.cos(a) * r, 0);
+        this.insects.push({
+          by: p,
+          side: p.army,
+          x: p.x,
+          y: p.y + 0.005,
+          z: p.z,
+          dir: heading,
+          hp: 10,
+          seed: this.rand() * 6.28,
+          r: 0.105,
+          h: 0.13,
+          vy: 0,
+          ground: p.ground,
+          launchEnd: t + 0.15,
+          seekAt: t + 0.15,
+          biteAt: t,
+          expires: t + 12,
+          insect: true,
+        });
+      } else if (w.beam) this.beam(p, w, p.x, e, p.z, d, w.dmg * pow, pow);
       else if (w.rail) this.rail(p, w, p.x, e, p.z, d);
       else if (w.speed)
         this.shots.push({
@@ -1385,7 +1485,94 @@ export class Game {
     this.block(by, q, w, n * (1 - CANOPY.thin), ...at, [(q.x - x) / l, 0, (q.z - z) / l]);
     return CANOPY.thin;
   }
-  firstPlayer(p, ox, oy, oz, d, max, fat) {
+  // cockroaches and FPV drones that side can shoot at
+  *airTargets(side) {
+    for (const q of this.players) if (q.alive && q.army !== side && q.fpv) yield q.fpv;
+    for (const a of this.insects) if (a.hp > 0 && a.side !== side) yield a;
+  }
+  stepInsects(dt) {
+    if (!this.insects.length) return;
+    if (!['live', 'planted', 'warmup'].includes(this.phase)) {
+      this.insects.length = 0;
+      return;
+    }
+    const now = this.time;
+    for (const a of this.insects) {
+      if (a.hp <= 0 || now >= a.expires || a.y < -8) {
+        a.hp = 0;
+        continue;
+      }
+      if (now >= a.seekAt || (a.target && !a.target.alive)) {
+        a.seekAt = now + 0.38 + a.seed * 0.02;
+        a.target = null;
+        a.path = [];
+        let best = 32;
+        for (const q of this.players) {
+          if (!q.alive || q.army === a.side) continue;
+          const dist = Math.hypot(q.x - a.x, q.y - a.y, q.z - a.z);
+          if (dist < best) {
+            best = dist;
+            a.target = q;
+          }
+        }
+        const q = a.target;
+        if (q && (now < a.detour || Math.abs(q.y - a.y) > 0.42 || !this.world.clear(a.x, a.y + 0.08, a.z, q.x, q.y + 0.08, q.z))) {
+          a.path = this.nav.path(a, q) || [];
+          if (a.path.length > 1) a.path.shift();
+        }
+      }
+      const q = a.target;
+      let speed = 5.8;
+      if (q) {
+        while (a.path.length && Math.hypot(a.path[0].x - a.x, a.path[0].z - a.z) < 0.24) a.path.shift();
+        const dest = a.path[0] || q;
+        const dx = dest.x - a.x,
+          dz = dest.z - a.z,
+          len = Math.hypot(dx, dz);
+        if (len > 0.001) a.dir = [dx / len, 0, dz / len];
+        speed = Math.min(speed, len / Math.max(0.001, dt));
+        if (Math.hypot(q.x - a.x, q.z - a.z) < 0.57 && Math.abs(q.y - a.y) < 0.32 && this.world.clear(a.x, a.y + 0.08, a.z, q.x, q.y + 0.12, q.z)) {
+          speed = 0;
+          if (a.ground && now >= a.biteAt) {
+            this.hurt(q, a.by, W.swarmbug.dmg, 'swarmbug');
+            a.biteAt = now + 0.5;
+          }
+        }
+      } else if (now < a.launchEnd) speed = 12;
+      a.vx = a.dir[0] * speed;
+      a.vz = a.dir[2] * speed;
+      a.vy -= 24 * dt;
+      const { x, z } = a;
+      this.world.move(a, dt, 0.46);
+      // caught on a corner: take the way people walk
+      a.jam = speed > 1 && Math.hypot(a.x - x, a.z - z) < speed * dt * 0.2 ? (a.jam || 0) + dt : 0;
+      if (a.jam > 0.15) {
+        a.jam = 0;
+        a.detour = now + 2;
+        a.seekAt = now;
+      }
+    }
+    this.insects = this.insects.filter((a) => a.hp > 0);
+  }
+  pestHit(side, ox, oy, oz, d, max, fat = 0, gone = null) {
+    let hit = null;
+    for (const a of this.airTargets(side)) {
+      if (gone?.has(a)) continue;
+      const x = a.x - ox,
+        y = a.y + (a.insect ? 0.065 : 0) - oy,
+        z = a.z - oz;
+      const along = x * d[0] + y * d[1] + z * d[2];
+      const disc = ((a.insect ? 0.19 : 0.28) + fat) ** 2 - (x * x + y * y + z * z - along * along);
+      if (disc < 0 || along < 0) continue;
+      const t = Math.max(0, along - Math.sqrt(disc));
+      if (t < max) {
+        max = t;
+        hit = { t, q: a, part: 'pest' };
+      }
+    }
+    return hit;
+  }
+  firstPlayer(p, ox, oy, oz, d, max, fat, gone) {
     let hit = null;
     for (const q of this.players) {
       if (!q.alive || q === p || q.army === (this.shotSide || p.army)) continue;
@@ -1396,7 +1583,7 @@ export class Game {
       const h = this.rayPlayer(q, ox, oy, oz, d[0], d[1], d[2], hit ? hit.t : max, fat);
       if (h) hit = { ...h, q };
     }
-    return hit;
+    return this.pestHit(this.shotSide || p.army, ox, oy, oz, d, hit ? hit.t : max, fat, gone) || hit;
   }
   hitscan(p, w, x, y, z, d) {
     if (w.zap) return this.zap(p, w, x, y, z, d);
@@ -1441,7 +1628,7 @@ export class Game {
     for (let i = 0; i < 9; i++) {
       const h = this.world.ray(x, y, z, d[0], d[1], d[2], left, false, skip),
         max = h ? h.t : left;
-      let hit = null;
+      let hit = this.pestHit(p.army, x, y, z, d, max, 0.03, gone);
       for (const q of this.players) {
         if (!q.alive || q === p || q.army === p.army || gone.has(q)) continue;
         const r = this.rayPlayer(q, x, y, z, d[0], d[1], d[2], hit ? hit.t : max, 0.03);
@@ -1519,6 +1706,22 @@ export class Game {
   wound(p, q, w, dist, part, base, x, y, z, d) {
     if (part === 'shield') return this.block(p, q, w, base * Math.pow(w.fall ?? 1, dist / 12.7), x, y, z, d);
     if (w.flat && part !== 'head' && part !== 'trunk') part = 'chest';
+    if (part === 'pest') {
+      if (q.insect) {
+        q.hp = Math.max(0, q.hp - Math.max(1, Math.round(base * Math.pow(w.fall ?? 1, dist / 12.7))));
+        return;
+      }
+      const owner = this.players.find((o) => o.fpv === q);
+      if (!owner) return;
+      q.hp = Math.max(0, q.hp - Math.max(1, Math.round(base * Math.pow(w.fall ?? 1, dist / 12.7))));
+      if (!q.hp) {
+        owner.fpv = null;
+        owner.still = null;
+        this.best(owner);
+        this.emit('hop', { x: q.x, y: q.y, z: q.z, n: 1, by: p });
+      }
+      return;
+    }
     const r = damage(w, dist, part, q, base);
     if (w.slow && !this.shieldStops(q, d)) q.slowUntil = this.time + 0.8;
     // spent pellets and half-drawn arrows shove less
@@ -1605,6 +1808,7 @@ export class Game {
     // whoever steered them is thrown out, and whoever they steered is free
     const at = this.credit(q) !== q && q.charm ? q : this.players.find((o) => o.charm?.by === q);
     if (at) this.uncharm(at);
+    q.fpv = null;
     q.alive = false;
     q.mount = null; // it dies with its rider
     q.beast = 0;
@@ -1665,7 +1869,8 @@ export class Game {
     const imp = wall && { x: p.x + d[0] * wall.t, y: e + d[1] * wall.t, z: p.z + d[2] * wall.t, nx: wall.nx, ny: wall.ny, nz: wall.nz, m: wall.box.m, w };
     const h = this.firstPlayer(p, p.x, e, p.z, d, max, 0.14);
     this.prick(p, p.x, e, p.z, d, h ? h.t : max);
-    if (h?.part === 'shield') this.block(p, h.q, w, heavy ? w.heavy : w.dmg, p.x + d[0] * h.t, e + d[1] * h.t, p.z + d[2] * h.t, d);
+    if (h?.part === 'pest') this.wound(p, h.q, w, h.t, h.part, heavy ? w.heavy : w.dmg);
+    else if (h?.part === 'shield') this.block(p, h.q, w, heavy ? w.heavy : w.dmg, p.x + d[0] * h.t, e + d[1] * h.t, p.z + d[2] * h.t, d);
     else if (h) {
       const back = Math.cos(p.yaw - h.q.yaw) > 0.55;
       const r = damage(w, 0, 'chest', h.q, (heavy ? w.heavy : w.dmg) * (back ? 2.4 : 1));
@@ -1920,7 +2125,7 @@ export class Game {
       s.y += d[1] * hit.t;
       s.z += d[2] * hit.t;
       this.wound(s.by, hit.q, s.w, s.dist + hit.t, s.w.seek && hit.part === 'head' ? 'chest' : hit.part, s.dmg, s.x, s.y, s.z, d);
-      if (s.w.rocket || s.w.falls) this.burstOrb(s, d, null, hit.q);
+      if (s.w.rocket || s.w.falls) this.burstOrb(s, d, null, hit.part === 'pest' ? null : hit.q);
       if (s.w.bill) this.landBill(s, s.x - d[0] * 0.3, s.y, s.z - d[2] * 0.3);
     } else if (wall && (s.w.rocket || s.w.falls)) {
       s.x += d[0] * wall.t;

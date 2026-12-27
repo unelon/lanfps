@@ -90,8 +90,8 @@ const gun = (o) => (o ? { id: o.id, mag: o.mag, res: o.res } : null),
     return a + d * k;
   };
 const ray = (p) => [-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch)];
-const GRENADE = { fire: 1, burn: 1, poison: 1, bouncer: 1, vortex: 1, slowfield: 1, blind: 1, fog: 1, trap: 1, mayfly: 1 },
-  BLAST = { fire: 1, bouncer: 1, vortex: 1, launcher: 1, cluster: 1, bomblet: 1, plasma: 1, lasse: 1, hammer: 1, trap: 1, mayfly: 1 };
+const GRENADE = { fire: 1, burn: 1, poison: 1, bouncer: 1, vortex: 1, slowfield: 1, blind: 1, fog: 1, trap: 1, mayfly: 1, fpv: 1 },
+  BLAST = { fire: 1, bouncer: 1, vortex: 1, launcher: 1, cluster: 1, bomblet: 1, plasma: 1, lasse: 1, hammer: 1, trap: 1, mayfly: 1, fpv: 1 };
 
 export class Tape {
   constructor() {
