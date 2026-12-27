@@ -14,7 +14,7 @@ const el = (h, p) => {
   return n;
 };
 const esc = (s) => s.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'));
-const HOW = { bomb: 'the bomb', fall: 'a fall', fire: 'Fire Grenade', burn: 'burning ground', poison: 'Gas Grenade', host: 'the host' };
+const HOW = { idle: 'Standing still', bomb: 'the bomb', fall: 'a fall', fire: 'Fire Grenade', burn: 'burning ground', poison: 'Gas Grenade', host: 'the host' };
 
 export class Hud {
   constructor(root) {

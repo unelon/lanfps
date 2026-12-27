@@ -68,6 +68,57 @@ let g = null,
   last = performance.now(),
   shake = 0;
 const cam = stage.cam;
+const bugPool = [];
+const shellGeo = new THREE.SphereGeometry(1, 12, 8);
+const shellMats = [0x321613, 0x904321, 0xdb823e, 0x180f0c].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.44 }));
+function insectModel() {
+  const root = new THREE.Group(),
+    legs = [];
+  function part(i, x, y, z, w, h, l) {
+    const m = new THREE.Mesh(shellGeo, shellMats[i]);
+    m.position.set(x, y, z);
+    m.scale.set(w, h, l);
+    root.add(m);
+    return m;
+  }
+  part(0, 0, 0.055, 0, 0.095, 0.051, 0.177);
+  part(0, 0, 0.061, 0.126, 0.079, 0.054, 0.081);
+  part(3, 0, 0.052, 0.19, 0.057, 0.039, 0.046);
+  for (const s of [-1, 1]) {
+    part(1, s * 0.041, 0.083, -0.032, 0.044, 0.031, 0.146);
+    part(2, s * 0.049, 0.092, 0.114, 0.012, 0.009, 0.046);
+    part(2, s * 0.04, 0.072, 0.208, 0.011, 0.012, 0.012);
+    part(3, s * 0.086, 0.071, 0.305, 0.004, 0.004, 0.13).rotation.y = s * 0.49;
+    for (let i = -1; i <= 1; i++) {
+      const leg = new THREE.Group();
+      leg.position.set(s * 0.059, 0.052, i * 0.086);
+      root.add(leg);
+      const limb = part(0, s * 0.061, -0.02, 0, 0.076, 0.009, 0.01);
+      limb.rotation.z = -s * 0.37;
+      leg.add(limb);
+      legs.push({ leg, s, i });
+    }
+  }
+  stage.scene.add(root);
+  return { root, legs };
+}
+function drawInsects(game) {
+  const bugs = game?.insects || [];
+  while (bugPool.length < bugs.length) bugPool.push(insectModel());
+  bugPool.forEach(({ root, legs }, i) => {
+    const a = bugs[i];
+    root.visible = !!a && a.hp > 0;
+    if (!root.visible) return;
+    root.position.set(a.x, a.y, a.z);
+    root.rotation.y = Math.atan2(a.dir[0], a.dir[2]);
+    const swing = Math.sin(game.time * 36 + a.seed) * Math.min(1, Math.hypot(a.vx, a.vz)) * 0.39;
+    for (const { leg, s, i } of legs) leg.rotation.y = -s * i * 0.62 + (i === 0 ? -swing : swing);
+  });
+}
+const fpv = document.createElement('div');
+fpv.style.cssText =
+  'position:fixed;top:17%;left:50%;transform:translateX(-50%);background:#091824e0;color:#7affdd;border:1px solid #46cfaf;padding:8px 16px;font: bold 14px monospace;pointer-events:none;z-index:15;display:none';
+document.body.append(fpv);
 
 // ------------------------------------------------------------ input
 const key = {},
@@ -87,11 +138,11 @@ const lock = async (n = 0) => {
   try {
     await canvas.requestPointerLock(rawMouse ? { unadjustedMovement: true } : undefined);
   } catch (e) {
-    if (e.name === 'NotSupportedError' && rawMouse) {
+    if (rawMouse) {
       rawMouse = false;
       return lock(n);
     }
-    if (n < 6)
+    if (n < 1)
       setTimeout(() => {
         if (!locked() && mode === 'play' && !busyHands()) lock(n + 1);
       }, 300);
@@ -196,6 +247,7 @@ addEventListener('keydown', (e) => {
     shop(false, true);
     return;
   }
+  if (e.code === 'Escape' && !locked() && mode === 'play') return pause();
   const n = e.code.startsWith('Digit') ? +e.code[5] : 0;
   if (n && hud.shopOpen) hud.digit(n);
   else down(actionOf(e.code));
@@ -205,7 +257,8 @@ addEventListener('keyup', (e) => {
   up(actionOf(e.code));
 });
 addEventListener('mousemove', (e) => {
-  if (!locked() || mode !== 'play' || tv || busyHands()) return;
+  if (mode !== 'play' || tv || busyHands()) return;
+  if (!locked() && e.altKey) return;
   const z = me?.zoom ? [1, 0.46, 0.2][me.zoom] * opt.zsens : 1,
     k = ((opt.sens * 0.022 * Math.PI) / 180) * z,
     my = e.movementY * (opt.invert ? -1 : 1);
@@ -216,10 +269,7 @@ addEventListener('mousemove', (e) => {
 });
 addEventListener('mousedown', (e) => {
   if (mode !== 'play' || busyHands()) return;
-  if (!locked()) {
-    lock();
-    return;
-  }
+  if (!locked()) lock();
   if (e.button > 2) e.preventDefault();
   down(actionOf('Mouse' + e.button));
 });
@@ -1243,6 +1293,14 @@ function tick(dt, draw = true) {
       if (v.zoom) fov = (W[G.held(v)?.id]?.zoom || [fov])[v.zoom - 1] ?? fov;
     }
   } else drift();
+  const drone = !tv && me?.alive && me.drone;
+  fpv.style.display = drone && mode === 'play' ? 'block' : 'none';
+  if (drone) {
+    cam.position.set(drone.x, drone.y, drone.z);
+    cam.rotation.set(look.pitch, look.yaw, 0);
+    hide = null;
+    fpv.textContent = 'DRONE: ' + drone.hp + '/50 HP  |  WASD  |  VENSTREKLIK: DETONER  |  PILOT: ' + me.hp + ' HP';
+  }
   if (window.game?.look3) {
     const q = window.game.look3;
     hide = null;
@@ -1254,7 +1312,7 @@ function tick(dt, draw = true) {
   cam.updateMatrixWorld();
   if (tv?.kind === 'death') hud.you(tv.of(tv.key.q), cam);
   for (const b of bodies) b.update(G, dt, b.p === hide && !!me);
-  stage.showHands = !!(me && view?.alive && !view.zoom && !window.game?.look3);
+  stage.showHands = !drone && !!(me && view?.alive && !view.zoom && !window.game?.look3);
   if (stage.showHands) {
     hands.update(G, view, dt, tv || view === me ? look.dx : 0, tv || view === me ? look.dy : 0);
     hands.root.updateMatrixWorld(true);
@@ -1272,6 +1330,7 @@ function tick(dt, draw = true) {
   stage.sheet('smoke', fx.inFog * 0.96);
   if (me && mode !== 'menu') hud.update(view || tv?.seen || me, real, cam);
   snd.listen(cam.position.x, cam.position.y, cam.position.z, cam.rotation.y);
+  drawInsects(G);
   stage.render(dt);
   if (tv?.over) closeShow();
 }

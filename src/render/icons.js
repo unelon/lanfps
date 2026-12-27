@@ -19,7 +19,7 @@ export function makeIcons() {
   for (const id of [...Object.keys(W), ...Object.keys(GEAR)]) {
     const { group } = makeWeapon(id),
       front = id in GEAR || id === 'boomerang' || id === 'bomb';
-    group.rotation.set(id === 'boomerang' ? 1.2 : 0, front ? 0.4 : -Math.PI / 2 - 0.25, 0);
+    group.rotation.set(id === 'swarmbug' ? 0.62 : id === 'boomerang' ? 1.2 : 0, front ? 0.4 : -Math.PI / 2 - 0.25, 0);
     scene.add(group);
     group.updateMatrixWorld(true);
     box.setFromObject(group);

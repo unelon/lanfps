@@ -122,6 +122,7 @@ export class Game {
     this.round = 0;
     this.history = [];
     this.players = [];
+    this.insects = [];
     this.shots = [];
     this.items = [];
     this.thrown = [];
@@ -252,6 +253,7 @@ export class Game {
     this.score = [0, 0];
     this.streak = [0, 0];
     this.history = [];
+    this.insects = [];
     this.shots = [];
     this.items = [];
     this.thrown = [];
@@ -373,6 +375,7 @@ export class Game {
     this.phase = 'freeze';
     this.phaseEnd = this.time + R.freeze;
     this.liveAt = 0;
+    this.insects.length = 0;
     this.shots.length = this.items.length = this.thrown.length = this.clouds.length = 0;
     this.winner = null;
     const slot = { atk: 0, def: 0 };
@@ -421,6 +424,8 @@ export class Game {
       poisonAt: -9,
       use: null,
       bomb: false,
+      drone: null,
+      still: null,
       hurt: {},
       last: 2,
       nadeI: 0,
@@ -465,6 +470,7 @@ export class Game {
     return s === 1 ? !!p.prim : s === 2 ? !!p.side : s === 3 ? true : s === 4 ? p.nades.length > 0 : p.bomb;
   }
   select(p, s) {
+    if (p.drone) return;
     if (!p.alive || p.use) return;
     if (s === p.cur) {
       if (s === 4 && p.nades.length > 1) {
@@ -501,6 +507,8 @@ export class Game {
     return inRect(buyZones[p.team], p.x, p.z);
   }
   whyNot(p, id) {
+    if (p.drone) return 'Flying drone';
+    if ((id === 'drone' || id === 'swarmbug') && (this.online || p.brain)) return 'Local players only';
     const w = W[id],
       g = GEAR[id],
       t = (w || g).team;
@@ -544,6 +552,7 @@ export class Game {
     this.items.push({ it, x: p.x, y: p.y + 1, z: p.z, vx: d[0] * s, vy: 2, vz: d[2] * s, rest: false, at: this.time, by: p, yaw: p.yaw });
   }
   dropHeld(p) {
+    if (p.drone) return;
     if (p.cur === 1 && p.prim) {
       this.drop(p, p.prim);
       p.prim = null;
@@ -578,7 +587,21 @@ export class Game {
     for (const p of this.players)
       if (p.inbox) this.stepRemote(p, dt);
       else if (p.alive) this.stepPlayer(p, p.cmd, dt);
+    for (const p of this.players) {
+      if (p.drone || !p.alive || (this.phase !== 'live' && this.phase !== 'planted')) {
+        p.still = null;
+        continue;
+      }
+      const a = p.still;
+      if (!a || Math.abs(p.x - a.x) > 0.001 || Math.abs(p.y - a.y) > 0.001 || Math.abs(p.z - a.z) > 0.001) {
+        p.still = { x: p.x, y: p.y, z: p.z, next: t + 2 };
+      } else if (t > a.next + 1e-9) {
+        a.next += 1;
+        this.hurt(p, null, 10, 'idle');
+      }
+    }
     this.stepShots(dt);
+    this.stepInsects(dt);
     this.stepThrown(dt);
     this.stepClouds(dt);
     this.stepItems(dt);
@@ -728,7 +751,43 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- one player
+  pilot(p, c, dt) {
+    const d = p.drone,
+      w = W.drone;
+    const click = c.fire && !p.wasFire;
+    p.wasFire = !!c.fire;
+    if (!p.alive || !['live', 'planted', 'warmup'].includes(this.phase)) {
+      p.drone = null;
+      return;
+    }
+    const f = c.f || 0,
+      s = c.s || 0;
+    const forward = dirOf(c.yaw, c.pitch),
+      right = dirOf(c.yaw - Math.PI / 2, 0);
+    const step = (10 * dt) / Math.max(1, Math.hypot(f, s));
+    for (const [i, k] of ['x', 'y', 'z'].entries()) {
+      const delta = (forward[i] * f + right[i] * s) * step;
+      if (!delta) continue;
+      const end = { ...d, [k]: d[k] + delta + Math.sign(delta) * 0.18 };
+      if (end.y > 0.15 && end.y < 18 && this.world.clear(d.x, d.y, d.z, end.x, end.y, end.z)) d[k] += delta;
+    }
+    if (!click) return;
+    p.drone = null;
+    this.emit('orbBurst', { x: d.x, y: d.y, z: d.z, w, d: forward });
+    this.noise(d, 40, 'shot', p.team);
+    for (const q of this.players) {
+      if (!q.alive || q.team === p.team) continue;
+      const y = q.y + q.h / 2;
+      if (Math.hypot(q.x - d.x, y - d.y, q.z - d.z) <= w.blast && this.world.clear(d.x, d.y, d.z, q.x, y, q.z)) this.hurt(q, p, w.dmg, 'drone');
+    }
+    this.best(p);
+  }
   stepPlayer(p, c, dt) {
+    if (p.drone) {
+      this.walk(p, { f: 0, s: 0, yaw: p.yaw, pitch: p.pitch }, dt);
+      this.pilot(p, c, dt);
+      return;
+    }
     this.walk(p, c, dt);
     if (p.alive) this.act(p, c, dt);
   }
@@ -906,6 +965,17 @@ export class Game {
       this.doneReload(p);
       return;
     }
+    if (w.id === 'drone') {
+      if (c.fire && !p.wasFire && !p.use && t >= p.next && !this.online && this.phase !== 'end') {
+        p.still = null;
+        p.drone = { x: p.x, y: this.eye(p), z: p.z, hp: 50 };
+        p.prim = null;
+        p.cur = p.side ? 2 : 3;
+        p.zoom = 0;
+      }
+      p.wasFire = !!c.fire;
+      return;
+    }
     this.useAction(p, c, dt);
     if (p.use) {
       p.wasFire = c.fire;
@@ -1036,7 +1106,27 @@ export class Game {
       const a = this.rand() * 6.283,
         r = Math.sqrt(this.rand()) * sp;
       const d = dirOf(p.yaw + p.punchY + Math.cos(a) * r, p.pitch + p.punchP + Math.sin(a) * r);
-      if (w.beam) this.beam(p, w, p.x, e, p.z, d, w.dmg * pow, pow);
+      if (w.id === 'swarmbug') {
+        const heading = dirOf(p.yaw + Math.cos(a) * r, 0);
+        this.insects.push({
+          by: p,
+          x: p.x,
+          y: p.y + 0.005,
+          z: p.z,
+          dir: heading,
+          hp: 10,
+          seed: this.rand() * 6.28,
+          r: 0.105,
+          h: 0.13,
+          vy: 0,
+          ground: p.ground,
+          launchEnd: t + 0.15,
+          seekAt: t + 0.15,
+          biteAt: t,
+          expires: t + 12,
+          insect: true,
+        });
+      } else if (w.beam) this.beam(p, w, p.x, e, p.z, d, w.dmg * pow, pow);
       else if (w.speed)
         this.shots.push({
           id: ++this.sid || (this.sid = 1),
@@ -1149,6 +1239,84 @@ export class Game {
     if (l1 !== null && (!best || l1 < best.t)) best = { t: l1, part: 'legs' };
     return best;
   }
+  *airTargets(team) {
+    for (const q of this.players) if (q.alive && q.team !== team && q.drone) yield q.drone;
+    for (const a of this.insects) if (a.hp > 0 && a.by.team !== team) yield a;
+  }
+  stepInsects(dt) {
+    if (!this.insects.length) return;
+    if (!['live', 'planted', 'warmup'].includes(this.phase)) {
+      this.insects.length = 0;
+      return;
+    }
+    const now = this.time;
+    for (const a of this.insects) {
+      if (a.hp <= 0 || now >= a.expires || a.y < -8) {
+        a.hp = 0;
+        continue;
+      }
+      if (now >= a.seekAt || (a.target && !a.target.alive)) {
+        a.seekAt = now + 0.38 + a.seed * 0.02;
+        a.target = null;
+        a.path = [];
+        let best = 32;
+        for (const q of this.players) {
+          if (!q.alive || q.team === a.by.team) continue;
+          const dist = Math.hypot(q.x - a.x, q.y - a.y, q.z - a.z);
+          if (dist < best) {
+            best = dist;
+            a.target = q;
+          }
+        }
+        const q = a.target;
+        if (q && (Math.abs(q.y - a.y) > 0.42 || !this.world.clear(a.x, a.y + 0.08, a.z, q.x, q.y + 0.08, q.z))) {
+          a.path = this.nav.path(a, q) || [];
+          if (a.path.length > 1) a.path.shift();
+        }
+      }
+      const q = a.target;
+      let speed = 5.8;
+      if (q) {
+        while (a.path.length && Math.hypot(a.path[0].x - a.x, a.path[0].z - a.z) < 0.24) a.path.shift();
+        const dest = a.path[0] || q;
+        const dx = dest.x - a.x,
+          dz = dest.z - a.z,
+          len = Math.hypot(dx, dz);
+        if (len > 0.001) a.dir = [dx / len, 0, dz / len];
+        speed = Math.min(speed, len / Math.max(0.001, dt));
+        if (Math.hypot(q.x - a.x, q.z - a.z) < 0.57 && Math.abs(q.y - a.y) < 0.32 && this.world.clear(a.x, a.y + 0.08, a.z, q.x, q.y + 0.12, q.z)) {
+          speed = 0;
+          if (a.ground && now >= a.biteAt) {
+            this.hurt(q, a.by, W.swarmbug.dmg, 'swarmbug');
+            a.biteAt = now + 0.5;
+          }
+        }
+      } else if (now < a.launchEnd) speed = 12;
+      a.vx = a.dir[0] * speed;
+      a.vz = a.dir[2] * speed;
+      a.vy -= 24 * dt;
+      this.world.move(a, dt, 0.46);
+    }
+    this.insects = this.insects.filter((a) => a.hp > 0);
+  }
+  droneHit(p, ox, oy, oz, d, max, fat = 0, gone = null) {
+    let hit = null;
+    for (const a of this.airTargets(p.team)) {
+      if (gone?.has(a)) continue;
+      const x = a.x - ox,
+        y = a.y + (a.insect ? 0.065 : 0) - oy,
+        z = a.z - oz;
+      const along = x * d[0] + y * d[1] + z * d[2];
+      const disc = ((a.insect ? 0.19 : 0.28) + fat) ** 2 - (x * x + y * y + z * z - along * along);
+      if (disc < 0 || along < 0) continue;
+      const t = Math.max(0, along - Math.sqrt(disc));
+      if (t < max) {
+        max = t;
+        hit = { t, q: a, part: 'drone' };
+      }
+    }
+    return hit;
+  }
   firstPlayer(p, ox, oy, oz, d, max, fat) {
     let hit = null;
     for (const q of this.players) {
@@ -1160,7 +1328,7 @@ export class Game {
       const h = this.rayPlayer(q, ox, oy, oz, d[0], d[1], d[2], hit ? hit.t : max, fat);
       if (h) hit = { ...h, q };
     }
-    return hit;
+    return this.droneHit(p, ox, oy, oz, d, hit ? hit.t : max, fat) || hit;
   }
   hitscan(p, w, x, y, z, d) {
     if (w.zap) return this.zap(p, w, x, y, z, d);
@@ -1203,7 +1371,7 @@ export class Game {
     for (let i = 0; i < 9; i++) {
       const h = this.world.ray(x, y, z, d[0], d[1], d[2], left, false, skip),
         max = h ? h.t : left;
-      let hit = null;
+      let hit = this.droneHit(p, x, y, z, d, max, 0.03, gone);
       for (const q of this.players) {
         if (!q.alive || q === p || q.team === p.team || gone.has(q)) continue;
         const r = this.rayPlayer(q, x, y, z, d[0], d[1], d[2], hit ? hit.t : max, 0.03);
@@ -1261,6 +1429,22 @@ export class Game {
     this.emit('bolt', { p, w, x, y, z, path });
   }
   wound(p, q, w, dist, part, base, x, y, z, d) {
+    if (part === 'drone') {
+      if (q.insect) {
+        q.hp = Math.max(0, q.hp - Math.max(1, Math.round(base * Math.pow(w.fall ?? 1, dist / 12.7))));
+        return;
+      }
+      const owner = this.players.find((o) => o.drone === q);
+      if (!owner) return;
+      q.hp = Math.max(0, q.hp - Math.max(1, Math.round(base * Math.pow(w.fall ?? 1, dist / 12.7))));
+      if (!q.hp) {
+        owner.drone = null;
+        owner.still = null;
+        this.best(owner);
+        this.emit('hop', { x: q.x, y: q.y, z: q.z, n: 1, by: p });
+      }
+      return;
+    }
     const r = damage(w, dist, part, q, base);
     if (w.slow) q.slowUntil = this.time + 0.8;
     // spent pellets and half-drawn arrows shove less
@@ -1333,6 +1517,7 @@ export class Game {
     if (q.hp <= 0) this.kill(q, p, how, part);
   }
   kill(q, p, how, part) {
+    q.drone = null;
     q.alive = false;
     q.deadAt = this.time;
     q.d++;
@@ -1386,6 +1571,7 @@ export class Game {
     const imp = wall && { x: p.x + d[0] * wall.t, y: e + d[1] * wall.t, z: p.z + d[2] * wall.t, nx: wall.nx, ny: wall.ny, nz: wall.nz, m: wall.box.m, w };
     const h = this.firstPlayer(p, p.x, e, p.z, d, max, 0.14);
     if (h) {
+      if (h.part === 'drone') return this.wound(p, h.q, w, h.t, h.part, heavy ? w.heavy : w.dmg);
       const back = Math.cos(p.yaw - h.q.yaw) > 0.55;
       const r = damage(w, 0, 'chest', h.q, (heavy ? w.heavy : w.dmg) * (back ? 2.4 : 1));
       this.strike(p, h.q, w, r, 'chest', p.x + d[0] * h.t, e + d[1] * h.t, p.z + d[2] * h.t, d, w.push * (heavy ? 2 : 1), { blade: true });
@@ -1616,7 +1802,7 @@ export class Game {
       s.y += d[1] * hit.t;
       s.z += d[2] * hit.t;
       this.wound(s.by, hit.q, s.w, s.dist + hit.t, s.w.seek && hit.part === 'head' ? 'chest' : hit.part, s.dmg, s.x, s.y, s.z, d);
-      if (s.w.rocket || s.w.falls) this.burstOrb(s, d, null, hit.q);
+      if (s.w.rocket || s.w.falls) this.burstOrb(s, d, null, hit.part === 'drone' ? null : hit.q);
     } else if (wall && (s.w.rocket || s.w.falls)) {
       s.x += d[0] * wall.t;
       s.y += d[1] * wall.t;

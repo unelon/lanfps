@@ -660,6 +660,31 @@ export class Brain {
     c.s = k * dx - s * dz;
   }
   // ------------------------------------------------------------ thinking
+  trackDrone(c, dt) {
+    const g = this.g,
+      p = this.p,
+      it = g.held(p);
+    if (!it || !it.mag || !['gun', 'auto'].includes(W[it.id].mode) || p.use || p.reloadEnd) return false;
+    const eye = g.eye(p);
+    for (const a of g.airTargets(p.team)) {
+      const x = a.x - p.x,
+        y = a.y - eye,
+        z = a.z - p.z,
+        range = Math.hypot(x, y, z);
+      const yaw = Math.atan2(-x, -z),
+        pitch = Math.atan2(y, Math.hypot(x, z));
+      if (range > (a.insect ? 10 : 28) || Math.abs(wrap(yaw - p.yaw)) > 1.3 || !g.world.clear(p.x, eye, p.z, a.x, a.y, a.z)) continue;
+      if (this.trackedDrone !== a) {
+        this.trackedDrone = a;
+        this.droneReady = g.time + 0.38;
+      }
+      const error = this.aim(yaw, pitch, dt, 1);
+      if (g.time >= this.droneReady && error * range < 0.31 && !p.wasFire && g.time >= p.next) c.fire = true;
+      return true;
+    }
+    this.trackedDrone = null;
+    return false;
+  }
   think(dt) {
     const g = this.g,
       p = this.p,
@@ -682,7 +707,9 @@ export class Brain {
       else this.throwing = null;
     } // letting go throws it, whatever turns up
     else if (now < this.blindT) this.panic(c, dt);
-    else if (now < this.shy && !see) {
+    else if (this.trackDrone(c, dt)) {
+      /* aim at exposed drone */
+    } else if (now < this.shy && !see) {
       this.aim(this.aimYaw + 2.2, -0.2, dt, 1.4);
     } else if (this.hide && !p.use) this.cover(c, dt, see);
     else if (see) this.fight(c, dt);
