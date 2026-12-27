@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { sites, map as plan } from '../sim/map.js';
 import { buildPlanet } from './planet.js';
-import { faceWalls } from './walls.js';
+import { faceWalls, PLAIN } from './walls.js';
 
 // the material names used in src/sim/maps
 // A material is a colour, or [colour, the name of a picture in PICTURES]. The plain grid is used when no picture is named.
@@ -248,7 +248,7 @@ export function buildScenery(world, scene) {
     mesh.castShadow = mesh.receiveShadow = true;
     root.add(mesh);
   }
-  root.add(faceWalls(world.map));
+  if (!PLAIN.includes(plan.id)) root.add(faceWalls(world.map));
   for (const k in sites) root.add(sign(k, sites[k]));
   const steel = new THREE.MeshLambertMaterial({ color: 0x3f474f });
   const bar = (w, h, d, x, y, z) => {

@@ -85,7 +85,7 @@ It prints the address the others open in their browser. One machine holds the ma
 
 **Maps.** Copy `src/sim/maps/arena.js`, change it, and add it to `MAPS` in `src/sim/map.js`. The menu finds it by itself. Run the check afterwards. How each material looks is in `src/render/scenery.js`.
 
-**Walls.** `src/render/walls.js` hangs the face on every wall of every map, also of a map you add. It uses the same photo as the planet (`src/render/card.js`). To get plain walls back, take `faceWalls` out of `src/render/scenery.js`.
+**Walls.** `src/render/walls.js` hangs the face on every wall of a map, also of a map you add. Maps in `PLAIN` at the top of that file, such as Qanat, keep their own walls. It uses the same photo as the planet (`src/render/card.js`). To get plain walls back, add the map to `PLAIN`.
 
 **Adverts.** Every two minutes each player has a 40% chance of an advert that covers the match until the face puzzle in it is solved. The match goes on meanwhile. `EVERY`, `CHANCE` and the texts are at the top of `src/ui/ads.js`.
 
