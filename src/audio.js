@@ -4,13 +4,14 @@
 export const SOUNDS = {
   hurt: ['av-1.mp3','av-2.mp3','av-3.mp3'],
   jump: 'jump.mp3',
+  bombRiser: 'bombe-riser.mp3',
 };
 /* The names the game plays. A part in <> is optional detail.
   Weapons   shot.<weapon>  swing.<weapon>  reload.<weapon>  deploy.<weapon>  dry  draw.<weapon>  pull  throw  zoom  whizz  caught  pickup
   Hits      impact.<material>  flesh.<head|vest|body>  hit.<head|body>  kill.<head|body>  hurt  death  broke
   Moving    step.<material>  land  jump
   Grenades  bounce  pop.<grenade>  burst.<weapon|fire|bouncer|vortex>  arm  cloud.<kind>  flare  ring
-  Bomb      plant  defuse  planted  defused  beep  explode
+  Bomb      plant  defuse  planted  bombRiser  defused  beep  explode
   Match     countdown  go  win  lose  takeover  radio
   Menus     hover  tap  click  page  buy  refuse                                                             */
 
@@ -57,7 +58,7 @@ export class Sound {
   }
 
   // at: a player or a place {x, y, z}; leave it out for sounds in your own head. far: how many metres it carries
-  play(name, at = null, { vol = 1, rate = 1, far = 60, bus = 'fx', loop = false } = {}) {
+  play(name, at = null, { vol = 1, rate = 1, far = 60, bus = 'fx', loop = false, offset = 0 } = {}) {
     if (!this.c || this.c.state !== 'running') return null;
     const clip = SOUNDS[name] ?? SOUNDS[name.split('.')[0]];
     if(!clip)return null;
@@ -90,11 +91,32 @@ export class Sound {
       g.connect(p);
       p.connect(this.bus[bus]);
     } else g.connect(this.bus[bus]);
-    s.start();
+    s.start(0, offset);
     if(name==='hurt')this.lastHurt=this.c.currentTime;
     this.playing.add(s);
     s.onended = () => this.playing.delete(s);
     return s;
+  }
+  // The uncut track hits at 40s and rings out after detonation. Follow the
+  // live planting timestamp, including late joins, delayed decoding and pauses.
+  syncBomb(bomb, time) {
+    const active = bomb?.state === 'planted' || bomb?.state === 'done';
+    const elapsed = active ? time - bomb.t0 : -1;
+    const track = this.riser;
+    if (!active && !track) return;
+    const buffer = this.files.get(SOUNDS.bombRiser);
+    const ready = this.c?.state === 'running' && elapsed >= 0 && elapsed < buffer?.duration;
+    if (track) {
+      // Ignore normal frame/audio quantum jitter. A long stalled frame can
+      // leave the free-running audio clock ahead of the local simulation.
+      if (ready && track.t0 === bomb.t0 && Math.abs(this.c.currentTime - track.start - elapsed) < .06) return;
+      track.source.stop();
+      this.riser = null;
+    }
+    if (!ready) return;
+    const start = this.c.currentTime - elapsed;
+    const source = this.play('bombRiser', null, { bus: 'music', offset: elapsed });
+    if (source) this.riser = { source, start, t0: bomb.t0 };
   }
   // where your ears are
   listen(x, y, z, yaw) {

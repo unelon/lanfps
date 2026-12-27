@@ -8,7 +8,7 @@ In a bot match, press **B**, **8**, **8** to buy Surströmming for $400. Select 
 
 Open **Settings → Controls** to adjust **Zoom sensitivity ratio**. The default of 1.000 preserves both zoom speeds. Each action accepts one primary key and two alternatives. Choose **Jump with Space + Wheel up + Wheel down** to reassign both wheel directions from weapon switching to jumping. You can still select weapons with the number keys. Settings persist in this browser.
 
-The jump sound and three alternating local damage voices use the effects volume. Audio starts after the first click.
+The jump sound and three alternating local damage voices use the effects volume. The bomb track starts when planting finishes and follows the live 40-second fuse. Its impact and tail are part of the same recording. Defusing cuts it off. Adjust it under **Settings → Sound → Music**. Audio starts after the first click.
 
 ## Start
 
@@ -79,7 +79,7 @@ It prints the address the others open in their browser. One machine holds the ma
 
 **Maps.** Copy `src/sim/maps/arena.js`, change it, and add it to `MAPS` in `src/sim/map.js`. The menu finds it by itself. Run the check afterwards. How each material looks is in `src/render/scenery.js`.
 
-**Sounds.** Put files in `public/sounds` and extend `SOUNDS` in `src/audio.js`. Keep the `hurt` and `jump` entries when adding new sounds.
+**Sounds.** Put files in `public/sounds` and extend `SOUNDS` in `src/audio.js`. Keep the `hurt`, `jump` and `bombRiser` entries when adding new sounds.
 
 ```js
 Object.assign(SOUNDS, { shot: 'shot.mp3', 'shot.rifle': 'rifle.mp3' });

@@ -23,7 +23,7 @@ export async function testControls(page,shot) {
   assert.ok(!settings.prev.includes('WheelUp')&&!settings.next.includes('WheelDown'));
   assert.equal(settings.ratio,.818);
   await page.locator('#menu .go:not(.alt)').click();
-  await wait(()=>game.me && game.snd.files.size===4 && game.snd.c.state==='running');
+  await wait(()=>game.me && game.snd.files.size===5 && game.snd.c.state==='running');
   const zoom=await page.evaluate(()=>{
     const canvas=document.querySelector('#view');
     Object.defineProperty(document,'pointerLockElement',{get:()=>canvas,configurable:true});

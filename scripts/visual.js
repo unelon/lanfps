@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { preview } from 'vite';
 import { testControls } from './controls.js';
+import { testBombAudio } from './bomb-audio.js';
 import { testLAN } from './lan.js';
 import { benchmark,allocations } from './profile.js';
 import { PRESET } from '../src/settings.js';
@@ -55,7 +56,9 @@ try{
     }));
     throw Error(failures[0]);
   }
-  if(mode==='controls') {
+  if(mode==='bomb') {
+    await testBombAudio(page);
+  } else if(mode==='controls') {
     await testControls(page,shot);
   } else if(mode==='lan') {
     await testLAN(page,browser,dir);

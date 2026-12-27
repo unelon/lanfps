@@ -478,6 +478,7 @@ pauseEl.querySelector('[data-host]').onclick = () => {
   hosting(true);
 };
 function toMenu() {
+  snd.syncBomb();
   mode = 'menu';
   RULES.half = 12;
   RULES.win = 13;
@@ -613,9 +614,15 @@ function hosting(on) {
     document.exitPointerLock();
   } else if (mode === 'play') lock();
 }
-// the browser stops drawing a hidden page; keep reading what the server says
+// Local games stop advancing in a hidden tab. Online clocks keep running.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && !online()) snd.syncBomb();
+});
 setInterval(() => {
-  if (document.hidden && online()) g.drain();
+  if (document.hidden && online()) {
+    g.drain();
+    if (g.objective.state !== 'planted' && g.objective.state !== 'done') snd.syncBomb();
+  }
 }, 500);
 
 // ------------------------------------------------------------ matches
@@ -1204,6 +1211,8 @@ function tick(dt, draw = true) {
       if (mode === 'play') lock();
     }
   }
+  // Use the live objective even during a kill replay. The menu runs a demo.
+  snd.syncBomb(me && run ? g.objective : null, g.time);
   stepOff *= Math.exp(-dt * 13);
   shake *= Math.exp(-dt * 7);
   hurtFx *= Math.exp(-dt * 2.4);

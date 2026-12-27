@@ -9,6 +9,7 @@ På pladsen ved **A · Rødderne** kan man se vandfaldet gennem buen af rødder.
 - Under **Settings → Controls** kan **Zoom sensitivity ratio** sættes fra 0,010 til 3,000 i trin på 0,001. Standardværdien 1,000 bevarer hastighederne. Faktoren ganges på 0,46 ved første zoom og 0,20 ved andet zoom. Den ændrer ikke musens normale hastighed.
 - Hver handling har tre felter. Vælg et felt og tryk en tast, en museknap eller rul hjulet. Backspace rydder et felt. Esc annullerer. **Jump with Space + Wheel up + Wheel down** sætter alle tre på én gang. Det flytter hjulet fra våbenskift til hop. Taltasterne vælger stadig våben. Gamle bindinger bevares indtil du ændrer dem.
 - Efter første klik bliver lydene indlæst i Web Audio. Spillet vælger en af tre forskellige “av”-optagelser, når din spiller bliver ramt. Samme klip vælges aldrig to gange i træk. Flere hagl inden for 145 ms udløser ét råb. Hop har sin egen lyd med afstandsdæmpning for andre spillere.
+- **Bombelyden** starter ved afsluttet plantning. Den følger kampens ur, også efter pause og ved sen tilslutning. Ved eksplosionen 40 sekunder senere spiller optagelsens efterklang videre. Desarmering stopper lyden. Styr lydstyrken under **Settings → Sound → Music**.
 - **Surströmming** koster $400 og fylder én granatplads. Køb med **B → 8 → 8** mod bots. Vælg med **4**, hold skudknappen inde og slip for at kaste. Den grønne sky udvider sig til 5,6 m i radius og varer 11 sekunder. Når man træder ind, får man ét skub og tre sekunders bølgende kamera uden tab af liv. Det gælder også kasteren og holdkammerater. En mur blokerer skubbet. Går man ud og ind igen, kan man blive ramt på ny.
 - På WiFi vælger værten **Surströmming instead of gas** ved oprettelse. I dette rum er dåsen på **B → 8 → 3**. Spil med opdateret vært og klienter. De gamle klienter viser fortsat den almindelige gas. Almindelige rum beholder originalens gasgranat og skade. Serveren håndterer skubbet. Valget genbruger granatens eksisterende netværks-id og et præfiks i rumnavnet. Kollisioner, startpositioner, standardpriser, ruter og pakkeskemaer er bevaret.
 
@@ -77,6 +78,7 @@ node scripts/herring.test.js
 node scripts/visual.js outpost all
 node scripts/visual.js outpost profile
 node scripts/visual.js outpost controls
+node scripts/visual.js outpost bomb
 node scripts/visual.js outpost lan
 ```
 
@@ -95,4 +97,4 @@ blender -b --factory-startup -P art/bake.py
 
 - Blender 5 genererer modellerne og eksporterer med Meshopt. Tre af våbnene bygger på AK47, M700 og MP5 fra Stein Games’ lokale Classic Weapons Pack. Se [CC0-licensen](art/Stein-Games-CC0.txt). `art/detail.py` overfører normaler fra en detaljeret panelmodel. `art/layout.js` og `art/bake.py` forbinder banens UV-felter og lamper med Cycles.
 - Himmel og materialer fra Poly Haven er udgivet under [CC0](https://polyhaven.com/license). Himlen er [Industrial Sunset Pure Sky](https://polyhaven.com/a/industrial_sunset_puresky). Stationen bruger [Asphalt 02](https://polyhaven.com/a/asphalt_02), [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004), [Wooden Planks](https://polyhaven.com/a/wooden_planks) og [Rusty Metal Sheet](https://polyhaven.com/a/rusty_metal_sheet). Skoven bruger [Bark Brown 02](https://polyhaven.com/a/bark_brown_02), [Rock Face 03](https://polyhaven.com/a/rock_face_03) og [Mossy Rock](https://polyhaven.com/a/mossy_rock).
-- Lydene er brugerens lokale `Av/Ramt - av 1.mp3` til `Ramt - av 3.mp3` og `CarniStrike/Jump 1.mp3`. De ligger uændret i `public/sounds` som `av-1.mp3`, `av-2.mp3`, `av-3.mp3` og `jump.mp3`. Der er ikke forudsat en offentlig licens til disse optagelser.
+- Lydene er brugerens lokale `Av/Ramt - av 1.mp3` til `Ramt - av 3.mp3` samt `CarniStrike/Jump 1.mp3` og `Bombe riser.mp3`. De ligger uændret i `public/sounds` som `av-1.mp3`, `av-2.mp3`, `av-3.mp3`, `jump.mp3` og `bombe-riser.mp3`. Der er ikke forudsat en offentlig licens til disse optagelser.
