@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { DIVE, BACK, flyerAt, ladyAt, rollAt } from '../sim/hazards.js';
 import { height, MID } from '../sim/maps/planet.js';
-import { portrait } from './planet.js';
+import { portrait } from './portrait.js';
+import { FAR } from './planet.js';
 import { COLOR } from './people.js';
 import { scream } from '../screams.js';
 
@@ -390,6 +391,7 @@ export class Wild {
       cam = this.stage.cam.position,
       k = stuff(),
       off = (o) => this.root.remove(o);
+    this.root.visible = cam.y < FAR;
 
     // ---- cans and sausages
     this.keep(

@@ -1902,3 +1902,7 @@ input:focus-visible {
 #hud.ghost #lives {
   display: none;
 }
+/* the planet behind the menu is worth seeing */
+#menu:has([data-v='planet'].on) {
+  background: linear-gradient(90deg, rgba(5, 7, 13, 0.55), rgba(5, 7, 13, 0) 62%);
+}

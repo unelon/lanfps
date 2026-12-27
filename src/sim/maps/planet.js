@@ -38,22 +38,22 @@ const smooth = (a, b, x) => {
   bump = (u, v, r) => Math.exp(-(u * u + v * v) / (r * r));
 export const EYE = { u: 34, v: -10, a: 19, b: 12.5 };
 export const browLine = (u) => -35 + ((Math.abs(u) - 36) / 23) ** 2 * 6;
-export const mouthLine = (u) => 54 - (u / 44) ** 2 * 14;
+export const mouthLine = (u) => 54 - (u / 40) ** 2 * 7;
 // 1 is the edge of the eyeball
 export const eyeAt = (u, v) => Math.hypot((Math.abs(u) - EYE.u) / EYE.a, (v - EYE.v) / EYE.b);
 export function height(u, v) {
   const w = Math.abs(u);
   // the nose: a ridge you can walk up from between the eyes, and wings at its foot
-  const ridge = 8.6 * smooth(-34, 20, v) * (1 - smooth(20, 28, v)),
-    wide = 5 + 9 * smooth(-26, 18, v);
+  const ridge = 8.6 * smooth(-34, 22, v) * (1 - smooth(25, 35, v)),
+    wide = 5 + 13 * smooth(-26, 20, v);
   let h = ridge * (1 - smooth(2.4, wide, w));
-  h = Math.max(h, 3.4 * bump(w - 11, v - 19, 5.5));
+  h = Math.max(h, 3.4 * bump(w - 15, v - 25, 6));
   // eyeballs with a flat top, and the lids around them
   const e = eyeAt(u, v);
   h = Math.max(h, 1 - smooth(0.76, 1, e));
   h += 0.6 * Math.exp(-(((e - 1.28) / 0.13) ** 2)) * (1 - smooth(14, 8, w));
   // brows
-  if (w > 10 && w < 62) h += 1.3 * Math.exp(-(((v - browLine(u)) / 4) ** 2)) * smooth(62, 54, w) * smooth(10, 16, w);
+  if (w > 10 && w < 62) h += 2.1 * Math.exp(-(((v - browLine(u)) / 4.2) ** 2)) * smooth(62, 54, w) * smooth(10, 16, w);
   // lips
   if (w < 46) {
     const m = v - mouthLine(u),
@@ -64,14 +64,13 @@ export function height(u, v) {
   h += 1.2 * bump(u, v - 108, 11); // chin
   return Math.max(0, h);
 }
-// where hair begins. It hangs lower on one side of the forehead
-export function hairy(u, v) {
-  if (v > 60) return false;
-  const j = Math.sin(u * 0.43) * 1.6 + Math.sin(u * 1.13 + 2) * 0.9,
-    fringe = u < -18 ? 19 * smooth(-18, -34, u) * smooth(-92, -66, u) : 0;
-  return (u / 111) ** 2 + ((v - 8) / (v < 8 ? 92 - fringe + j : 210)) ** 2 > 1;
-}
-export const open = (u, v) => Math.hypot(u, v) < EDGE && !hairy(u, v);
+// how far the face goes in a direction. 0 is towards the chin
+export const rim = (a) => {
+  const c = Math.cos(a);
+  return 1 / Math.hypot(Math.sin(a) / 114, c / (c > 0 ? EDGE - 4 : 80));
+};
+export const open = (u, v) => Math.hypot(u, v) < rim(Math.atan2(u, v));
+export const hairy = (u, v) => v < 62 && !open(u, v);
 
 // ------------------------------------------------------------ the places that matter
 const box = (u0, v0, u1, v1) => ({ x0: u0 + MID, z0: v0 + MID, x1: u1 + MID, z1: v1 + MID });
@@ -113,7 +112,7 @@ export const holds = {
       { p: [0, -16], l: [0, 14] },
       { p: [-20, 22], l: [-20, 44] },
       { p: [20, 22], l: [20, 44] },
-      { p: [0, 33], l: [0, 48] },
+      { p: [0, 41], l: [0, 56] },
     ]),
   },
   atk: { A: put(keep), B: put(east(keep)) },
@@ -135,11 +134,9 @@ export const routes = { A: way((p) => p), B: way(flip) };
 export const lobs = { A: lob.map(at), B: lob.map((p) => at(flip(p))) };
 
 // ------------------------------------------------------------ building it
-// Everything that grows on the face. The picture is drawn from the same list: [kind, u, v, half width, height, turn]
+// Everything that stands on the face. The picture is made from the same list: [kind, u, v, half width, height, turn, ground]
 export const props = [];
 export function build() {
-  let seed = 7;
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const K = new Kit(carves),
     N = MID * 2;
   // The ground: a pillar for every square metre, joined where neighbours are the same height
@@ -193,76 +190,39 @@ export function build() {
       !keepOut.some(([x, z]) => Math.hypot(x - u - MID, z - v - MID) < r + 1.5) &&
       !props.some((q) => Math.hypot(q[1] - u, q[2] - v) < q[3] + r + 1);
   props.length = 0;
-  const add = (kind, u, v, r, tall, m, o = {}) => {
-    if (!free(u, v, r)) return;
-    const y = height(u, v);
-    props.push([kind, u, v, r, tall, rand() * 6.283, y]);
-    if (kind === 'mole') {
-      // round enough: two boxes crosswise, and a smaller one on top
-      K.at(u + MID, v + MID, y - 0.6, r * 1.9, tall * 0.72 + 0.6, r * 1.3, m, { v: false, ...o });
-      K.at(u + MID, v + MID, y - 0.6, r * 1.3, tall * 0.72 + 0.6, r * 1.9, m, { v: false, ...o });
-      K.at(u + MID, v + MID, y - 0.6, r * 1.1, tall + 0.6, r * 1.1, m, { v: false, ...o });
-    } else K.at(u + MID, v + MID, y - 0.6, r * 2, tall + 0.6, r * 2, m, { v: false, ...o });
-  };
-  const both = (f) => {
-    f(1);
-    f(-1);
-  };
-  // beer crates: shots go through them at half the damage
-  both((s) => {
+  // Beer crates: shots go through them at half the damage. Nothing else stands on the face, so that you can see it
+  for (const s of [-1, 1])
     for (const [u, v, k] of [
       [24, -9, 1],
       [44, -14, 0.8],
       [38, -2, 0.8],
       [48, -24, 1],
-      [30, 14, 1],
+      [31, 14, 1],
       [66, 6, 1],
       [52, 34, 1],
-      [10, 44, 0.8],
+      [10, 46, 0.8],
       [22, 74, 1],
       [70, 44, 1],
       [16, -46, 1],
+      [34, -52, 1.2],
       [30, 90, 1],
-    ])
-      add('crate', u * s, v, k, k * 2, 'crate', { k: 'wood' });
-  });
-  // moles, as big as boulders
-  for (const [u, v, r, t] of [
-    [-6, -44, 2.6, 1.9],
-    [27, -52, 2.2, 1.5],
-    [48, -58, 1.8, 1.3],
-    [-24, 24, 2, 1.7],
-    [-74, -4, 2.8, 2.2],
-    [76, 16, 2.4, 1.8],
-    [62, 58, 2.6, 2],
-    [-66, 40, 2.4, 1.7],
-    [-88, 28, 3, 2.4],
-    [90, 44, 2.6, 2],
-    [44, 74, 2.2, 1.6],
-    [-42, 76, 2.6, 2.1],
-    [92, -14, 3, 2.3],
-    [8, 70, 1.8, 1.2],
-  ])
-    add('mole', u, v, r, t, 'mole');
-  // the brows are hedges with gaps in them
-  both((s) => {
-    for (let u = 15; u < 58; u += 2.1)
-      if (Math.floor((u - 15) / 2.1) % 6 !== 4)
-        for (const d of [-1.4, 1.2]) add('brow', (u + d * 0.4) * s, browLine(u) + d * 1.3, 0.5, 2.3 + rand() * 0.8, 'hair');
-  });
-  // lashes
-  both((s) => {
-    for (let a = -2.7; a < -0.4; a += 0.24)
-      add('lash', (EYE.u + Math.cos(a) * EYE.a * 1.3) * s, EYE.v + Math.sin(a) * EYE.b * 1.34, 0.22, 2.2 + rand() * 0.6, 'hair');
-  });
-  // stubble on the chin, along the jaw and over the lip
-  for (let i = 0; i < 520; i++) {
-    const u = (rand() - 0.5) * 190,
-      v = 28 + rand() * 94,
-      lip = Math.abs(u) < 36 && v > 31 && v < mouthLine(u) - 8,
-      jaw = Math.hypot(u, v - 20) > 58 && v > 44 && v > mouthLine(u) + 9;
-    if (lip || jaw) add('stubble', u, v, 0.24, 1 + rand() * 1.5, 'hair');
-  }
+      [6, 70, 0.8],
+      [44, 66, 1.2],
+      [84, 24, 1.2],
+      [80, -12, 1],
+      [92, 2, 1],
+      [66, -34, 1],
+      [58, 74, 1],
+      [36, 32, 0.8],
+      [56, 18, 0.8],
+      [8, -30, 0.8],
+      [88, 46, 1],
+    ]) {
+      if (!free(u * s, v, k)) continue;
+      const y = height(u, v);
+      props.push(['crate', u * s, v, k, k * 2, 0, y]);
+      K.at(u * s + MID, v + MID, y - 0.6, k * 2, k * 2 + 0.6, k * 2, 'crate', { v: false, k: 'wood' });
+    }
   return K.finish();
 }
 export { MID };
