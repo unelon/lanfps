@@ -1966,3 +1966,24 @@ input:focus-visible {
 .sheet.blind {
   background: #fff;
 }
+#lives {
+  position: absolute;
+  left: 22px;
+  bottom: 158px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font: 500 17px var(--text);
+  zoom: var(--hud, 1);
+}
+#lives img {
+  width: 44px;
+}
+#hud.aside #lives,
+#hud.ghost #lives {
+  display: none;
+}
+/* the planet behind the menu is worth seeing */
+#menu:has([data-v='planet'].on) {
+  background: linear-gradient(90deg, rgba(5, 7, 13, 0.55), rgba(5, 7, 13, 0) 62%);
+}

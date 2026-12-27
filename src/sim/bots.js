@@ -566,10 +566,8 @@ export class Brain {
   }
   face(x, y, z, dt, speed = 0.55) {
     const p = this.p,
-      e = this.g.eye(p),
-      dx = x - p.x,
-      dz = z - p.z;
-    this.aim(Math.atan2(-dx, -dz), Math.atan2(y - e, Math.hypot(dx, dz)), dt, speed);
+      [yaw, pitch] = this.g.sight(p.x, this.g.eye(p), p.z, x, y, z);
+    this.aim(yaw, pitch, dt, speed);
   }
   // ------------------------------------------------------------ walking
   walkTo(pt, c, dt, near = 0.9) {
@@ -768,7 +766,8 @@ export class Brain {
     const y = b.y0 + BUILD.turret.h * 0.6,
       d = Math.hypot(b.x - p.x, b.z - p.z) || 1;
     this.face(b.x, y, b.z, dt, 1);
-    const off = Math.hypot(wrap(Math.atan2(p.x - b.x, p.z - b.z) - this.aimYaw), Math.atan2(y - g.eye(p), d) - this.aimPitch);
+    const [yaw, pitch] = g.sight(p.x, g.eye(p), p.z, b.x, y, b.z),
+      off = Math.hypot(wrap(yaw - this.aimYaw), pitch - this.aimPitch);
     if (w.mode === 'bow') c.fire = !(p.draw > 0.95 && off < 0.3 / d);
     else c.fire = off < 0.35 / d && (w.mode === 'auto' || !p.wasFire);
     c.s = Math.sin(now * 2 + this.salt) > 0 ? 0.8 : -0.8;
@@ -788,8 +787,7 @@ export class Brain {
     const h = g.world.ray(p.x, e, p.z, (L.x - p.x) / d, (y - e) / d, (L.z - p.z) / d, d),
       short = h ? d - h.t : 0;
     if (short > 2.2) return;
-    const yaw = Math.atan2(p.x - L.x, p.z - L.z),
-      pitch = Math.atan2(y - e, d);
+    const [yaw, pitch] = g.sight(p.x, e, p.z, L.x, y, L.z);
     this.aim(yaw, pitch, dt, 1);
     if (Math.hypot(wrap(yaw - this.aimYaw), pitch - this.aimPitch) < 0.7 / d) c.fire = true;
   }
@@ -1095,7 +1093,7 @@ export class Brain {
         return null;
       }
       const src = this.visible ? q : this.lost || q;
-      this.aim(Math.atan2(p.x - src.x, p.z - src.z), Math.atan2(src.y + 1.1 - g.eye(p), d), dt, 1);
+      this.aim(...g.sight(p.x, g.eye(p), p.z, src.x, src.y + 1.1, src.z), dt, 1);
       c.fire = d < w.range;
       return { w, d, v: Math.hypot(p.vx, p.vz), busy: false, empty: false, bow: false, still: false, reacted, early: false };
     }
@@ -1145,9 +1143,9 @@ export class Brain {
     const e = g.eye(p),
       dx = tx - p.x + (high ? hd[0] - q.x : 0),
       dz = tz - p.z + (high ? hd[2] - q.z : 0),
-      dd = Math.hypot(dx, dz);
-    const yaw = Math.atan2(-dx, -dz) + this.errX + wx - p.punchY * sk.comp,
-      pitch = Math.atan2(ty - e, dd) + this.errY + wy - p.punchP * sk.comp;
+      [toY, toP] = g.sight(p.x, e, p.z, p.x + dx, ty, p.z + dz);
+    const yaw = toY + this.errX + wx - p.punchY * sk.comp,
+      pitch = toP + this.errY + wy - p.punchP * sk.comp;
     const late = now > this.seenAt - sk.react * 0.55;
     if (late) this.aim(yaw, pitch, dt, 1);
     const off = Math.hypot(wrap(yaw - this.aimYaw), pitch - this.aimPitch);
@@ -1632,9 +1630,7 @@ export class Brain {
     }
     p.nadeI = p.nades.indexOf('trap');
     if (p.cur !== 4) g.select(p, 4);
-    const dx = R.x - p.x,
-      dz = R.z - p.z,
-      off = this.aim(Math.atan2(-dx, -dz), Math.atan2(R.y - g.eye(p), Math.hypot(dx, dz)), dt, 0.9);
+    const off = this.aim(...g.sight(p.x, g.eye(p), p.z, R.x, R.y, R.z), dt, 0.9);
     if (off < 0.06 && g.time > p.next && !p.wasFire) c.fire = true;
     return true;
   }
@@ -1678,9 +1674,8 @@ export class Brain {
       return true;
     }
     const fly = w.speed ? d / w.speed : 0,
-      dx = o.x - p.x,
-      dz = o.z - p.z,
-      off = this.aim(Math.atan2(-dx, -dz) - p.punchY, Math.atan2(o.y + 0.5 * (w.grav || 0) * fly * fly - e, Math.hypot(dx, dz)) - p.punchP, dt, 0.9);
+      [yaw, pitch] = g.sight(p.x, e, p.z, o.x, o.y + 0.5 * (w.grav || 0) * fly * fly, o.z),
+      off = this.aim(yaw - p.punchY, pitch - p.punchP, dt, 0.9);
     // out of its blast first, if there is room
     if (d < TRAP.r - 1.5 && now - S.t < 2) {
       c.f = -1;
@@ -1729,13 +1724,10 @@ export class Brain {
     const w = W[g.held(p).id],
       fly = w.speed ? d / w.speed : 0,
       wob = this.sk.err * 0.55,
-      dx = o.x + o.vx * fly - p.x,
-      dz = o.z + o.vz * fly - p.z,
+      [yaw, pitch] = g.sight(p.x, e, p.z, o.x + o.vx * fly, o.y + 0.09 + o.vy * fly + 0.5 * (w.grav || 0) * fly * fly, o.z + o.vz * fly),
       off = this.aim(
-        Math.atan2(-dx, -dz) + Math.sin(this.w * 3.7 + this.salt) * wob - p.punchY * this.sk.comp,
-        Math.atan2(o.y + 0.09 + o.vy * fly + 0.5 * (w.grav || 0) * fly * fly - e, d) +
-          Math.sin(this.w * 4.9 + this.salt * 2) * wob * 0.7 -
-          p.punchP * this.sk.comp,
+        yaw + Math.sin(this.w * 3.7 + this.salt) * wob - p.punchY * this.sk.comp,
+        pitch + Math.sin(this.w * 4.9 + this.salt * 2) * wob * 0.7 - p.punchP * this.sk.comp,
         dt,
         1,
       );

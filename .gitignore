@@ -2,3 +2,5 @@ node_modules
 dist
 .DS_Store
 __pycache__
+# the photo on the Face Planet is of a real person: it stays on this computer
+public/planet.jpg

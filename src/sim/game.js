@@ -3,7 +3,7 @@ import { World } from './world.js';
 import { Nav } from './nav.js';
 import { W, GEAR, GRENADES, THICK, VORTEX, FART, TRAP, MAYFLY, CANOPY, BARE, SHOVE_MAX, costOf, offer, damage, shieldOf, spreadOf } from './weapons.js';
 import { gadgets } from './gadgets.js';
-import { GW, GH, facing, sites, spawns, buyZones, inRect, heightOf, zoneName } from './map.js';
+import { GW, GH, facing, sites, spawns, buyZones, inRect, heightOf, zoneName, map } from './map.js';
 import { Brain, Council } from './bots.js';
 
 const G = 10, // half of what it was, so everyone jumps twice as high
@@ -132,6 +132,7 @@ export class Game {
     this.world = world || new World();
     this.nav = nav || new Nav(this.world, [...spawns.atk, ...spawns.def]);
     this.skill = skill;
+    map.setup?.(this); // a map may bring rules of its own
     this.sides = [side, other(side)]; // squad 0 is yours
     this.score = [0, 0];
     this.streak = [0, 0];
@@ -960,7 +961,7 @@ export class Game {
             p.vz += nz * a;
           }
         }
-    p.vy -= G * dt * (thick && !p.ground ? 0.35 : 1);
+    p.vy -= (map.gravity ?? G) * dt * (thick && !p.ground ? 0.35 : 1);
     p.landed = 0;
     this.world.move(p, dt);
     // whoever climbs out of the map and falls comes back to where they last stood
@@ -2525,6 +2526,10 @@ export class Game {
       if (Math.hypot(ax + dx * t - c.x, (ay + dy * t - cy) * 1.2, az + dz * t - c.z) < r) return true;
     }
     return false;
+  }
+  // which way to look from one place to see another: [yaw, pitch]
+  sight(x, y, z, X, Y, Z) {
+    return [Math.atan2(x - X, z - Z), Math.atan2(Y - y, Math.hypot(X - x, Z - z))];
   }
   sees(p, q) {
     const e = this.eye(p);

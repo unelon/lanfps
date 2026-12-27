@@ -80,6 +80,8 @@ It prints the address the others open in their browser. One machine holds the ma
 
 **Maps.** Copy `src/sim/maps/arena.js`, change it, and add it to `MAPS` in `src/sim/map.js`. The menu finds it by itself. Run the check afterwards. How each material looks is in `src/render/scenery.js`.
 
+**The Face Planet.** A round map with rules of its own. The match runs on a flat plan, and `src/sim/ball.js` lays it around a ball: `src/render/bend.js` does that for the picture, and the map's `setup` in `src/sim/hazards.js` for shots and sight. The shape of the face is in `src/sim/maps/planet.js` and its look in `src/render/planet.js`, which stretches a photo around the ball. The photo is `public/planet.jpg`. It is not in git, because it is of a real person: without it you get a drawn face. To use another photo, change the points in `src/render/photo.js`. The cans, sausages, old ladies and toilet paper are in `src/sim/hazards.js` and `src/render/hazards.js`; the numbers at the top of the first one set how many there are.
+
 **Sounds.** Put files in `public/sounds` and name them in `SOUNDS` in `src/audio.js`. The list of names the game plays is right below it. For example:
 
 ```js

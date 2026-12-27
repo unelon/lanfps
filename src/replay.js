@@ -80,6 +80,7 @@ const HEARD = new Set([
   'lightning',
   'kill',
 ]);
+for (const k of ['dive', 'crash', 'yell', 'kaboom', 'paper']) HEARD.add(k); // see sim/hazards.js
 const gun = (o) => (o ? { id: o.id, mag: o.mag, res: o.res } : null),
   turn = (a, b, k) => {
     let d = (b - a) % TAU;
@@ -147,6 +148,7 @@ export class Tape {
       crates: g.crates,
       turrets: g.turrets,
       objective: g.objective,
+      hz: g.hz,
     });
     if (this.best && !this.best.clip && t > this.best.t + 1.3) this.best.clip = this.cut(this.best.from, t);
     let i = 0;
@@ -488,6 +490,7 @@ export class Show {
     G.droppings = A.droppings;
     G.crates = A.crates;
     G.turrets = A.turrets;
+    G.hz = A.hz;
     const r = (G.objective = { ...A.objective });
     if (r.by) r.by = this.of(r.by);
     if (r.defuser) r.defuser = this.of(r.defuser);

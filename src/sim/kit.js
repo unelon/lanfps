@@ -1,8 +1,12 @@
 // Building kit for maps: a plan of 2 m cells is carved out of solid ground, then furnished with boxes.
-// GW and GH are the size of every map in cells. Raise them for bigger maps.
-export const CELL = 2,
-  GW = 48,
+// GW and GH are the size of the map in cells. A map that needs more room exports its own size.
+export const CELL = 2;
+export let GW = 48,
   GH = 44;
+export const resize = ([w, h] = [48, 44]) => {
+  GW = w;
+  GH = h;
+};
 export class Kit {
   constructor(carves, deep = -3) {
     this.carves = carves;
