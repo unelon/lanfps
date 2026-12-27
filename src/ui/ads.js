@@ -15,21 +15,20 @@ const ADS = [
   ['DRAGONFRUIT INSURANCE', 'Hit by a sausage? You may be owed one dragonfruit!', 'plasma', '#ffb8da', '#ff9ac9'],
 ];
 const any = (n) => Math.floor(Math.random() * n),
-  ACROSS = 3,
-  DOWN = 3;
+  ACROSS = 2,
+  DOWN = 2;
 let face = null;
 
-// The face, cut into pieces that lie in the wrong places. Drag one onto another, or click both, and they change places
+// The face, cut into four pieces. Drag one onto another, or click both, and they change places
 function puzzle(box, done) {
   face ||= card().toDataURL('image/jpeg', 0.9);
   const n = ACROSS * DOWN,
     L = Array.from({ length: n }, (_, i) => i); // which piece lies where
-  while (L.filter((p, i) => p === i).length > 1)
-    for (let i = n - 1; i > 0; i--) {
-      const j = any(i + 1);
-      [L[i], L[j]] = [L[j], L[i]];
-    }
-  box.innerHTML = `<p>Put the face back together</p><div class="face" style="--w:${ACROSS};--h:${DOWN};--shape:${SHAPE}">${L.map((_, i) => `<b data-i="${i}"></b>`).join('')}</div>`;
+  // very easy: only two pieces are in the wrong place, so one swap does it
+  const a = any(n),
+    b = (a + 1 + any(n - 1)) % n;
+  [L[a], L[b]] = [L[b], L[a]];
+  box.innerHTML = `<p>Swap the two wrong pieces</p><div class="face" style="--w:${ACROSS};--h:${DOWN};--shape:${SHAPE}">${L.map((_, i) => `<b data-i="${i}"></b>`).join('')}</div>`;
   const all = box.querySelector('.face'),
     P = [...all.children];
   let one = null,
