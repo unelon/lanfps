@@ -13,7 +13,7 @@ const TICK = 1 / 64,
 
 export const room = {
   name: '',
-  map: 'arena',
+  map: 'planet',
   skill: 1,
   people: new Map(),
   host: 0,
@@ -219,6 +219,7 @@ export const room = {
       sp: ['atk', 'def'].map((t) =>
         g.councils[t].recent(1.5).map((s) => [s.q.id, Math.round(s.x * 10) / 10, Math.round(s.z * 10) / 10, Math.round(s.t * 10) / 10]),
       ),
+      hz: g.hazards?.pack(),
     };
   },
   tell() {

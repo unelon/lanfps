@@ -302,6 +302,7 @@ export class Mirror extends Game {
     );
     this.clouds = r.cl.map(([n, kind, x, y, z, rad, t0, t1, by]) => same('c' + n, () => ({ kind, x, y, z, r: rad, t0, t1, by: id(by) || this.nobody })));
     if (this.things.size > 200) for (const [k, o] of this.things) if (!this.items.includes(o) && !this.clouds.includes(o)) this.things.delete(k);
+    this.hazards?.read(r.hz);
     r.sp.forEach((L, i) => {
       const s = this.councils[i ? 'def' : 'atk'].spots;
       s.clear();

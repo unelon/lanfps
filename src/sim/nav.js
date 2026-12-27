@@ -1,14 +1,15 @@
 // Walk graph sampled from the collision world, with A* on top.
 import { GW, GH, map } from './map.js';
 import { Cover } from './cover.js';
-const W = GW * 2,
-  H = GH * 2,
-  R = 0.42,
+let W, H;
+const R = 0.42,
   TALL = 1.8;
 
 export class Nav {
   constructor(world, seeds) {
     this.world = world;
+    W = GW * 2;
+    H = GH * 2;
     const cols = Array.from({ length: W * H }, () => []);
     const nodes = [];
     for (let z = 0; z < H; z++)
@@ -19,7 +20,7 @@ export class Nav {
         const list = world.cells[(z >> 1) * GW + (x >> 1)];
         for (const i of list) {
           const b = world.boxes[i];
-          if (px + 0.2 > b.x0 && px - 0.2 < b.x1 && pz + 0.2 > b.z0 && pz - 0.2 < b.z1 && b.y1 < 4) tops.add(Math.round(b.y1 * 1000) / 1000);
+          if (px + 0.2 > b.x0 && px - 0.2 < b.x1 && pz + 0.2 > b.z0 && pz - 0.2 < b.z1 && b.y1 < (map.top ?? 4)) tops.add(Math.round(b.y1 * 1000) / 1000);
         }
         for (const y of tops) {
           if (world.overlap(px - R, y + 0.3, pz - R, px + R, y + TALL, pz + R)) continue;

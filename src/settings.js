@@ -4,7 +4,7 @@ export const DEF = {
   name: 'You',
   side: 'atk',
   skill: 1,
-  map: 'arena',
+  map: 'planet',
   rich: 0,
   quality: 'high',
   scale: 1,
@@ -103,6 +103,8 @@ const read = () => {
 };
 const kept = read();
 export const opt = { ...DEF, ...kept };
+// the planet is new: everyone starts there once, whatever map they had before
+if (!kept.planet) Object.assign(opt, { map: 'planet', planet: 1 });
 // One set of settings for every level. Only what changed here is written, so an older tab never puts old values back.
 let last = {};
 const note = () => {

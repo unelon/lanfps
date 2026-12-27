@@ -546,10 +546,8 @@ export class Brain {
   }
   face(x, y, z, dt, speed = 0.55) {
     const p = this.p,
-      e = this.g.eye(p),
-      dx = x - p.x,
-      dz = z - p.z;
-    this.aim(Math.atan2(-dx, -dz), Math.atan2(y - e, Math.hypot(dx, dz)), dt, speed);
+      [yaw, pitch] = this.g.sight(p.x, this.g.eye(p), p.z, x, y, z);
+    this.aim(yaw, pitch, dt, speed);
   }
   // ------------------------------------------------------------ walking
   walkTo(pt, c, dt, near = 0.9) {
@@ -716,8 +714,7 @@ export class Brain {
     const h = g.world.ray(p.x, e, p.z, (L.x - p.x) / d, (y - e) / d, (L.z - p.z) / d, d),
       short = h ? d - h.t : 0;
     if (short > 2.2) return;
-    const yaw = Math.atan2(p.x - L.x, p.z - L.z),
-      pitch = Math.atan2(y - e, d);
+    const [yaw, pitch] = g.sight(p.x, e, p.z, L.x, y, L.z);
     this.aim(yaw, pitch, dt, 1);
     if (Math.hypot(wrap(yaw - this.aimYaw), pitch - this.aimPitch) < 0.7 / d) c.fire = true;
   }
@@ -1038,9 +1035,9 @@ export class Brain {
     const e = g.eye(p),
       dx = tx - p.x + (high ? hd[0] - q.x : 0),
       dz = tz - p.z + (high ? hd[2] - q.z : 0),
-      dd = Math.hypot(dx, dz);
-    const yaw = Math.atan2(-dx, -dz) + this.errX + wx - p.punchY * sk.comp,
-      pitch = Math.atan2(ty - e, dd) + this.errY + wy - p.punchP * sk.comp;
+      [toY, toP] = g.sight(p.x, e, p.z, p.x + dx, ty, p.z + dz);
+    const yaw = toY + this.errX + wx - p.punchY * sk.comp,
+      pitch = toP + this.errY + wy - p.punchP * sk.comp;
     const late = now > this.seenAt - sk.react * 0.55;
     if (late) this.aim(yaw, pitch, dt, 1);
     const off = Math.hypot(wrap(yaw - this.aimYaw), pitch - this.aimPitch);

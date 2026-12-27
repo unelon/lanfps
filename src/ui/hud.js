@@ -2,6 +2,8 @@
 import { W, GEAR, SHOP, GRENADES, costOf, spreadOf } from '../sim/weapons.js';
 import { RULES } from '../sim/game.js';
 import { sites, bridges, map, GW, GH } from '../sim/map.js';
+import { bent, lifted } from '../render/bend.js';
+import { planetMap } from '../render/planet.js';
 import { icon } from '../render/icons.js';
 import { opt, K } from '../settings.js';
 import { drawCross } from './menu.js';
@@ -15,6 +17,7 @@ const el = (h, p) => {
 };
 const esc = (s) => s.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'));
 const HOW = { bomb: 'the bomb', fall: 'a fall', fire: 'Fire Grenade', burn: 'burning ground', poison: 'Gas Grenade', host: 'the host' };
+Object.assign(HOW, { can: 'a diving beer can', sausage: 'a diving sausage', granny: 'an old lady on a jumping ball' });
 
 export class Hud {
   constructor(root) {
@@ -111,6 +114,12 @@ export class Hud {
     return c;
   }
   drawMap() {
+    if (map.id === 'planet') {
+      this.maps = null;
+      this.map = planetMap();
+      this.ms = 4;
+      return;
+    }
     if (map.levels) {
       this.maps = map.levels.map((y) => this.plan(y));
       this.map = this.maps[0];
@@ -271,6 +280,7 @@ export class Hud {
     const e = cam.matrixWorldInverse.elements,
       P = cam.projectionMatrix.elements;
     const put = (x, y, z, html, cls, edge) => {
+      [x, y, z] = bent(x, edge ? lifted(x, y, z) : y, z);
       let cx = e[0] * x + e[4] * y + e[8] * z + e[12],
         cy = e[1] * x + e[5] * y + e[9] * z + e[13];
       const cz = e[2] * x + e[6] * y + e[10] * z + e[14];
@@ -529,7 +539,8 @@ export class Hud {
       e = cam.matrixWorldInverse.elements,
       P = cam.projectionMatrix.elements,
       y = p.y + (p.alive ? p.h + 0.3 : 0.8),
-      f = (i) => e[i] * p.x + e[i + 4] * y + e[i + 8] * p.z + e[i + 12],
+      at = bent(p.x, y, p.z),
+      f = (i) => e[i] * at[0] + e[i + 4] * at[1] + e[i + 8] * at[2] + e[i + 12],
       z = f(2),
       a = (P[0] * f(0)) / -z,
       b = (P[5] * f(1)) / -z,

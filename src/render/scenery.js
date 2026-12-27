@@ -1,6 +1,7 @@
 // Draws the map: every box in one colour with a grid on it. Replace this file, or just MATERIALS, to give your maps a look.
 import * as THREE from 'three';
-import { sites } from '../sim/map.js';
+import { sites, map as plan } from '../sim/map.js';
+import { buildPlanet } from './planet.js';
 
 // the material names used in src/sim/maps
 export const MATERIALS = { floor: 0x8f959c, floor2: 0xa39a86, wall: 0xc3c7cc, block: 0x7f9aa8, stairs: 0xb0a48c, crate: 0xb98d57 };
@@ -139,6 +140,7 @@ function sign(letter, s) {
 }
 
 export function buildScenery(world, scene) {
+  if (plan.id === 'planet') return buildPlanet(world, scene);
   const root = new THREE.Group(),
     map = grid(),
     by = {};

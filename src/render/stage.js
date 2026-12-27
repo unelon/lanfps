@@ -1,6 +1,7 @@
 // The camera, the lights and the picture on screen. Also keeps the game keeping up with the screen.
 import * as THREE from 'three';
 import { sunDir, GW, GH } from '../sim/map.js';
+import { pause } from './bend.js';
 
 const SKY = 0x9fb4c8;
 
@@ -152,7 +153,9 @@ export class Stage {
     r.render(this.scene, this.cam);
     if (this.showHands) {
       r.clearDepth();
+      pause(true);
       r.render(this.hands, this.handCam);
+      pause(false);
     }
   }
 }
