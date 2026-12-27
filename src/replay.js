@@ -48,6 +48,7 @@ const HEARD = new Set([
   'jump',
   'ride',
   'unride',
+  'felled',
   'relieve',
   'reload',
   'dry',

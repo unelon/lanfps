@@ -254,7 +254,7 @@ export const gadgets = {
   lightning(x, y, z) {
     this.emit('lightning', { x, y, z });
     for (const q of this.players)
-      if (q.alive && Math.hypot(q.x - x, q.z - z) < STORM.r && Math.abs(q.y - y) < 3 && this.openSky(q.x, q.y + q.h + 0.05, q.z))
+      if (q.alive && Math.hypot(q.x - x, q.z - z) < STORM.r && q.y > y - 3 && this.openSky(q.x, q.y + q.h + 0.05, q.z))
         this.hurt(q, null, 999, 'lightning');
   },
 

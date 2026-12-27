@@ -11,6 +11,9 @@ import { Stage } from './render/stage.js';
 import { buildScenery } from './render/scenery.js';
 import { Body, COLOR } from './render/people.js';
 import { Mounts } from './render/mounts.js';
+import { Pets } from './render/pets.js';
+import { Heaven } from './heaven.js';
+import { GRAVITY } from './sim/animals.js';
 import { Hands } from './render/hands.js';
 import { Effects, setParticles } from './render/effects.js';
 import { makeIcons } from './render/icons.js';
@@ -58,7 +61,9 @@ const hud = new Hud(ui),
   fx = new Effects(stage),
   hands = new Hands(stage.hands),
   wild = new Wild(stage, fx, hud, snd);
-const mounts = new Mounts(stage.scene);
+const mounts = new Mounts(stage.scene),
+  pets = new Pets(stage.scene),
+  heaven = new Heaven(snd, stage.scene);
 let g = null,
   me = null,
   fallen = null,
@@ -163,6 +168,10 @@ function down(a) {
     case 'next':
     case 'prev':
       turn(a === 'next' ? 1 : -1);
+      break;
+    case 'lighter':
+    case 'heavier':
+      if (me.alive && me.anti) g.setGrav(me, me.grav + (a === 'lighter' ? -1 : 1) * GRAVITY.step);
       break;
     case 'buy':
       shop(!hud.shopOpen);
@@ -360,7 +369,7 @@ const body = sheet.querySelector('.body'),
   setBox = document.createElement('div'),
   panel = new Settings(setBox, apply, snd);
 const how = () =>
-  `<div class="how"><section><h3>The bomb</h3><p><b class="atk">Attackers</b> plant the bomb at A or B and guard it for ${RULES.fuse} seconds. <b class="def">Defenders</b> stop them, or defuse it. A team also wins when every enemy is dead. After ${RULES.half} rounds the teams change sides.</p><h3>Together on WiFi</h3><p>Choose Play on WiFi in the menu, then create a server or join one. ${kb('team')} changes team. The host opens the host menu with ${kb('term')} to start the match, change the map, add bots and kick players.</p><h3>Money</h3><p>Kills, rounds and bombs pay money. Spend it in the shop ${kb('buy')} while you stand at your own spawn. Die, and you lose what you carried.</p><h3>Fighting</h3><p>Stand still to aim well. Heads take four times the damage. Hold ${kb('fire')} to draw a bow. Grenades fly when you let go.</p><h3>The Mayfly</h3><p>Click to send the drone off. It flies where you look: ${kb('f')} forward, ${kb('jump')} up, ${kb('duck')} down, ${kb('walk')} slowly. It explodes when it crashes or when you press ${kb('fire')}. ${kb('alt')} lets go of it. Your body stays where it is, so find a safe place first.</p><h3>Mounts</h3><p>${RULES.mountAt} seconds into a round a mount appears at the mark on the ground in each spawn, in a new place every round. ${kb('use')} gets on and off. With a saddle from the shop it is ${Math.round((RULES.mountSpeed - 1) * 100)}% faster. Without one it is ${Math.round((RULES.mountBare - 1) * 100)}% faster and stops to relieve itself every ${RULES.mountEvery} seconds. It gives ${RULES.mountGuard} extra shield while you ride, or ${RULES.mountArmour} with horse armour. Get off to plant or defuse. Anyone can take a free mount, and it dies with its rider.</p><h3>On the Face Planet</h3><p>Run from the red circles: a beer can or a sausage lands there. Old ladies on jumping balls scream before they leap, and you explode if one hits you, so step aside. Catch toilet paper for an extra life. You can carry two.</p><h3>Adverts</h3><p>Every two minutes you may get one. The match goes on behind it, so put the face back together fast to be rid of it.</p><h3>When you die</h3><p>${kb('fire')} shows the next teammate. ${kb('use')} takes over a bot for the rest of the round.</p></section><section>${ACTIONS.map(([t, L]) => `<h3>${t}</h3>${L.map(([id, l]) => `<div class="hk"><span>${l}</span>${kb(id)}</div>`).join('')}`).join('')}</section></div>`;
+  `<div class="how"><section><h3>The bomb</h3><p><b class="atk">Attackers</b> plant the bomb at A or B and guard it for ${RULES.fuse} seconds. <b class="def">Defenders</b> stop them, or defuse it. A team also wins when every enemy is dead. After ${RULES.half} rounds the teams change sides.</p><h3>Together on WiFi</h3><p>Choose Play on WiFi in the menu, then create a server or join one. ${kb('team')} changes team. The host opens the host menu with ${kb('term')} to start the match, change the map, add bots and kick players.</p><h3>Money</h3><p>Kills, rounds and bombs pay money. Spend it in the shop ${kb('buy')} while you stand at your own spawn. Die, and you lose what you carried.</p><h3>Fighting</h3><p>Stand still to aim well. Heads take four times the damage. Hold ${kb('fire')} to draw a bow. Grenades fly when you let go.</p><h3>The Mayfly</h3><p>Click to send the drone off. It flies where you look: ${kb('f')} forward, ${kb('jump')} up, ${kb('duck')} down, ${kb('walk')} slowly. It explodes when it crashes or when you press ${kb('fire')}. ${kb('alt')} lets go of it. Your body stays where it is, so find a safe place first.</p><h3>Mounts</h3><p>${RULES.mountAt} seconds into a round a mount appears at the mark on the ground in each spawn, in a new place every round. ${kb('use')} gets on and off. With a saddle from the shop it is ${Math.round((RULES.mountSpeed - 1) * 100)}% faster. Without one it is ${Math.round((RULES.mountBare - 1) * 100)}% faster and stops to relieve itself every ${RULES.mountEvery} seconds. It gives ${RULES.mountGuard} extra shield while you ride, or ${RULES.mountArmour} with horse armour. Get off to plant or defuse. Anyone can take a free mount, and it dies with its rider.</p><h3>Animals</h3><p>The shop sells a goat, an elephant and a pelican under Gear. They are yours until you die. ${kb('jump')} makes the pelican go up and ${kb('duck')} down. The Anti-Gravity Kit is under Gadgets: ${kb('lighter')} and ${kb('heavier')} change your gravity.</p><h3>On the Face Planet</h3><p>Run from the red circles: a beer can or a sausage lands there. Old ladies on jumping balls scream before they leap, and you explode if one hits you, so step aside. Catch toilet paper for an extra life. You can carry two.</p><h3>Adverts</h3><p>Every two minutes you may get one. The match goes on behind it, so put the face back together fast to be rid of it.</p><h3>When you die</h3><p>${kb('fire')} shows the next teammate. ${kb('use')} takes over a bot for the rest of the round.</p></section><section>${ACTIONS.map(([t, L]) => `<h3>${t}</h3>${L.map(([id, l]) => `<div class="hk"><span>${l}</span>${kb(id)}</div>`).join('')}`).join('')}</section></div>`;
 function openSheet(k) {
   snd.page();
   sheet.querySelector('h2').textContent = { set: 'Settings', how: 'How to play', net: 'Play on WiFi' }[k];
@@ -662,6 +671,7 @@ function people() {
   for (const b of bodies) stage.scene.remove(b.root);
   bodies = g.players.map((p) => new Body(p, stage.scene));
   fx.clear();
+  pets.clear();
 }
 function begin(o = {}) {
   snd.start();
@@ -879,6 +889,11 @@ function happen(e, again = false) {
     case 'mounts':
       if (live && me.alive) hud.banner('Your mount is ready', 'It stands at your own spawn', 2.2, me.team);
       if (live) snd.play('mount');
+      break;
+    case 'felled':
+      pets.fall(e);
+      snd.play('felled', e);
+      if (live && e.q === me) hud.banner('Your elephant is dead', 'Now they can hurt you', 2, me.team);
       break;
     case 'ride':
     case 'unride':
@@ -1242,7 +1257,7 @@ function input(dt) {
   calm = false;
   jumpBuf -= dt;
   c.fly = !!me.fly;
-  c.jump = me.fly ? !!key.jump : jumpBuf > 0;
+  c.jump = me.fly || g.flying(me) ? !!key.jump : jumpBuf > 0;
   if (!me.wasJump && me.ground === false && jumpBuf > 0) {
     /* waits for the ground */
   }
@@ -1419,6 +1434,7 @@ function tick(dt, draw = true) {
   for (const b of bodies) b.update(G, dt, b.p === hide && !!me);
   wild.update(G, dt, bodies);
   mounts.update(G, dt, me ? hide : null);
+  pets.update(G, dt, me ? hide : null);
   stage.showHands = !!(me && view?.alive && !view.zoom && !view.fly && !tv?.air && !window.game?.look3);
   if (stage.showHands) {
     hands.update(G, view, dt, tv || view === me ? look.dx : 0, tv || view === me ? look.dy : 0);
@@ -1444,6 +1460,7 @@ function tick(dt, draw = true) {
   stage.sheet('dead', me && !tv && !me.alive && view === fallen ? 1 : 0);
   stage.sheet('smoke', fx.inFog * 0.96);
   if (me && mode !== 'menu') hud.update(view || tv?.seen || me, real, cam);
+  heaven.update(cam.position, !!me && mode !== 'menu', g.time, !!g.net);
   snd.listen(cam.position.x, cam.position.y, cam.position.z, cam.rotation.y);
   stage.render(dt);
   if (tv?.over) closeShow();
@@ -1469,6 +1486,8 @@ window.game = {
   },
   net,
   ads,
+  heaven,
+  pets,
   side,
   hostUi,
   sides,

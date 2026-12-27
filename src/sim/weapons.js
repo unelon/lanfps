@@ -1,7 +1,7 @@
 // Every weapon and grenade. Units: metres, seconds, health points.
 // push: how hard a hit shoves, in metres a second against someone in vest. Bare cloth takes BARE times as much.
 // Damage on hit = dmg * range^(distance / 12.7) * body part, then armour lets `pen` of it through.
-export const PART = { head: 4, chest: 1, belly: 1.25, legs: 0.75 };
+export const PART = { head: 4, chest: 1, belly: 1.25, legs: 0.75, beast: 1, trunk: 2 };
 export const BARE = 1.75,
   SHOVE_MAX = 9;
 const deg = Math.PI / 180;
@@ -842,7 +842,15 @@ export const GEAR = {
     cost: 400,
     about: 'Ride 50% faster than you run. Without one it is only 10%, and the horse stops to relieve itself every 10 seconds.',
   },
-  barding: { name: 'Horse Armour', cost: 650, about: 'Your mount gives 100 extra shield instead of 25, on top of your vest.' },
+  goat: { name: 'Goat', cost: 3000, about: 'Yours to ride, 30% faster than running. It dies with you.' },
+  elephant: {
+    name: 'Elephant',
+    cost: 8000,
+    about: 'Runs 50% faster and has 300 armour that must be shot away before you can be hurt. Hits to its head count double.',
+  },
+  pelican: { name: 'Pelican', cost: 5000, about: 'Flies as fast as you run. Jump goes up, crouch goes down. It has no armour.' },
+  antigrav: { name: 'Anti-Gravity Kit', cost: 2500, about: 'Set your own gravity from 700, which is normal, down to 100. Jump and hold back to fly off.' },
+  barding: { name: 'Horse Armour', cost: 650, about: 'Your horse gives 100 extra shield instead of 25, on top of your vest.' },
   fastkit: {
     name: 'Golden Defuse Kit',
     cost: 5000,
@@ -857,8 +865,8 @@ export const SHOP = [
   { title: 'Rifles', items: ['carbine', 'rifle', 'mindgun'] },
   { title: 'Special', items: ['swarm', 'plasma', 'cryo', 'arc', 'lasse'] },
   { title: 'Heavy', items: ['cluster', 'charge', 'sniper', 'launcher'] },
-  { title: 'Gear', items: ['vest', 'helm', 'kit', 'fastkit', 'saddle', 'barding'] },
-  { title: 'Gadgets', items: ['shield', 'umbrella', 'crate', 'turret', 'trap', 'mayfly'] },
+  { title: 'Gear', items: ['vest', 'helm', 'kit', 'fastkit', 'saddle', 'barding', 'goat', 'elephant', 'pelican'] },
+  { title: 'Gadgets', items: ['shield', 'umbrella', 'crate', 'turret', 'trap', 'mayfly', 'antigrav'] },
   { title: 'Grenades', items: ['blind', 'fire', 'poison', 'fog', 'bouncer', 'slowfield', 'bigfart', 'vortex'] },
 ];
 // what buying this really gives you: a second sniper makes a pair
@@ -871,6 +879,8 @@ export const costOf = (id, p) => {
 export const shieldOf = (p) => p.armor + (p.guard || 0);
 export function damage(w, dist, part, target, base = w.dmg) {
   let d = base * Math.pow(w.fall ?? 1, dist / 12.7) * PART[part];
+  // an elephant takes it all, whatever its rider wears
+  if (target.beast > 0) return { hp: Math.floor(part === 'trunk' ? d : d / PART[part]), armor: 0, covered: false };
   const covered = part === 'head' ? target.helm : part !== 'legs';
   const shield = shieldOf(target);
   if (covered && shield > 0) {
@@ -886,7 +896,7 @@ export const spreadOf = (w, p) => {
   const sp = Math.min(1, Math.max(0, (Math.hypot(p.vx, p.vz) - 1.2) / 3.6));
   let a = p.crouch > 0.5 ? s[2] : s[0];
   a += (s[1] - s[0]) * sp;
-  if (!p.ground) a = s[3];
+  if (!p.ground && p.mount !== 'pelican') a = s[3];
   if (w.mode === 'bow') a += (1 - p.draw) * 2.5;
   return (a + p.heat * 0.16 * (w.mode === 'auto' ? 1 : 0)) * deg;
 };
