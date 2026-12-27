@@ -1,0 +1,128 @@
+#ad {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  background: rgba(5, 7, 13, 0.6);
+  font-family: var(--text);
+}
+#ad.hide {
+  display: none;
+}
+#ad .paper {
+  position: relative;
+  width: min(760px, 94vw);
+  max-height: 96vh;
+  overflow: hidden;
+  text-align: center;
+  color: #1d1408;
+  background: repeating-conic-gradient(from 0deg at 50% 34%, var(--c1) 0 10deg, var(--c2) 10deg 20deg);
+  border: 8px dashed #fff;
+  border-radius: 14px;
+  box-shadow: 0 20px 90px #000;
+}
+#ad header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px 6px 14px;
+  font-weight: 600;
+  font-size: 14px;
+  color: #fff;
+  background: #1d1408;
+}
+#ad header button {
+  width: 32px;
+  height: 32px;
+  font: 700 18px/1 var(--text);
+  color: #fff;
+  background: #57462c;
+  border: 0;
+  border-radius: 4px;
+}
+#ad h1 {
+  margin: 12px 12px 0;
+  font: 800 clamp(30px, 5vw, 48px)/1 var(--title);
+  color: #d01c22;
+  -webkit-text-stroke: 7px #fff;
+  paint-order: stroke fill;
+  animation: adpop 0.5s infinite alternate ease-in-out;
+}
+#ad .say {
+  margin: 8px auto 0;
+  padding: 0 24px;
+  font-weight: 600;
+  font-size: 20px;
+}
+#ad .what {
+  height: 74px;
+  margin: 2px 0;
+  animation: adswing 0.7s infinite alternate ease-in-out;
+}
+#ad .puzzle {
+  margin: 0 18px 18px;
+  padding: 12px 14px 16px;
+  background: #fffdf6;
+  border-radius: 10px;
+}
+#ad .puzzle.no {
+  animation: adno 0.35s;
+}
+#ad .puzzle > p {
+  margin: 0 0 10px;
+  font-weight: 600;
+  font-size: 18px;
+}
+#ad .face {
+  display: grid;
+  grid-template-columns: repeat(var(--w), 1fr);
+  grid-template-rows: repeat(var(--h), 1fr);
+  gap: 4px;
+  height: min(370px, 50vh);
+  aspect-ratio: var(--shape);
+  margin: 0 auto;
+  touch-action: none;
+}
+#ad .face b {
+  cursor: pointer;
+  border-radius: 4px;
+}
+#ad .face b:hover {
+  filter: brightness(1.12);
+}
+#ad .face b.on {
+  outline: 4px solid #2f7de4;
+  outline-offset: -2px;
+  z-index: 1;
+}
+#ad .face.whole {
+  gap: 0;
+}
+@keyframes adpop {
+  to {
+    transform: scale(1.05) rotate(-1.5deg);
+  }
+}
+@keyframes adswing {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(7deg) scale(1.08);
+  }
+}
+@keyframes adno {
+  25% {
+    transform: translateX(-14px);
+  }
+  75% {
+    transform: translateX(14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ad * {
+    animation: none !important;
+  }
+}

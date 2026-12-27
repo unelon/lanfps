@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { W } from '../sim/weapons.js';
 import { makeWeapon } from './weapons.js';
+import { fruitShot } from './fruit.js';
 
 const R = Math.random,
   UP = new THREE.Vector3(0, 0, -1),
@@ -72,7 +73,7 @@ export class Effects {
     const bomb = (this.bomb = makeWeapon('bomb').group);
     this.lamp = new THREE.Mesh(ball, plain(0xff2a1a));
     this.lamp.scale.setScalar(0.03);
-    this.lamp.position.y = 0.1;
+    this.lamp.position.y = 0.29; // on the tip
     bomb.add(this.lamp);
     bomb.visible = false;
     this.scene.add(bomb);
@@ -189,6 +190,8 @@ export class Effects {
       }
   }
   makeShot({ w }) {
+    const f = fruitShot(w);
+    if (f) return new THREE.Group().add(f);
     if (w.orb) {
       const m = new THREE.Mesh(ball, plain(0xff7a3a));
       m.scale.setScalar(w.orb * 0.8);

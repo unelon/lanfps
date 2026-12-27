@@ -18,6 +18,7 @@ import { Tape, Show } from './replay.js';
 import { Sound } from './audio.js';
 import { Hud, TEAM } from './ui/hud.js';
 import { Settings } from './ui/menu.js';
+import { Ads } from './ui/ads.js';
 import { Net, Mirror } from './net/client.js';
 import { Lobby, Sides, HostMenu } from './ui/online.js';
 import { opt, save, shared, actionOf, TEAMS, ACTIONS, keyName } from './settings.js';
@@ -86,6 +87,7 @@ const keep = () => {
 const locked = () => document.pointerLockElement === canvas; // raw mouse movement, always: the computer's own mouse acceleration only where the browser has nothing else. Too soon after Esc the browser says no, so ask again.
 let rawMouse = true;
 const lock = async (n = 0) => {
+  if (ads.open) return;
   try {
     await canvas.requestPointerLock(rawMouse ? { unadjustedMovement: true } : undefined);
   } catch (e) {
@@ -100,7 +102,7 @@ const lock = async (n = 0) => {
   }
 };
 const online = () => !!g?.net,
-  busyHands = () => hud.shopOpen || sides.open || hostUi.open;
+  busyHands = () => hud.shopOpen || sides.open || hostUi.open || ads.open;
 const held = { f: 1, b: 1, l: 1, r: 1, duck: 1, walk: 1, reload: 1, use: 1 };
 function down(a) {
   if (!a || !me || sides.open || hostUi.open) return;
@@ -174,6 +176,10 @@ function turn(d) {
   g.select(me, L[(i + d + L.length) % L.length]);
 }
 addEventListener('keydown', (e) => {
+  if (ads.open) {
+    if (e.code !== 'F12' && !e.metaKey) e.preventDefault();
+    return;
+  }
   if (hostUi.open) {
     if (!e.repeat && (e.code === 'Escape' || actionOf(e.code) === 'term')) hosting(false);
     else if (e.code === 'Escape') e.preventDefault();
@@ -264,6 +270,15 @@ const still = () => {
   hud.board(false);
 };
 addEventListener('blur', still);
+const ads = new Ads(ui, snd, {
+  open() {
+    still();
+    if (locked()) document.exitPointerLock();
+  },
+  shut() {
+    if (mode === 'play' && !busyHands()) lock();
+  },
+});
 addEventListener('beforeunload', (e) => {
   if (mode === 'play' || mode === 'pause') e.preventDefault();
 });
@@ -321,7 +336,7 @@ const body = sheet.querySelector('.body'),
   setBox = document.createElement('div'),
   panel = new Settings(setBox, apply, snd);
 const how = () =>
-  `<div class="how"><section><h3>The bomb</h3><p><b class="atk">Attackers</b> plant the bomb at A or B and guard it for ${RULES.fuse} seconds. <b class="def">Defenders</b> stop them, or defuse it. A team also wins when every enemy is dead. After ${RULES.half} rounds the teams change sides.</p><h3>Together on WiFi</h3><p>Choose Play on WiFi in the menu, then create a server or join one. ${kb('team')} changes team. The host opens the host menu with ${kb('term')} to start the match, change the map, add bots and kick players.</p><h3>Money</h3><p>Kills, rounds and bombs pay money. Spend it in the shop ${kb('buy')} while you stand at your own spawn. Die, and you lose what you carried.</p><h3>Fighting</h3><p>Stand still to aim well. Heads take four times the damage. Hold ${kb('fire')} to draw a bow. Grenades fly when you let go.</p><h3>When you die</h3><p>${kb('fire')} shows the next teammate. ${kb('use')} takes over a bot for the rest of the round.</p><h3>On the Face Planet</h3><p>Run from the red circles: a beer can or a sausage lands there. Old ladies on jumping balls scream before they leap, and you explode if one hits you, so step aside. Catch toilet paper for an extra life. You can carry two.</p></section><section>${ACTIONS.map(([t, L]) => `<h3>${t}</h3>${L.map(([id, l]) => `<div class="hk"><span>${l}</span>${kb(id)}</div>`).join('')}`).join('')}</section></div>`;
+  `<div class="how"><section><h3>The bomb</h3><p><b class="atk">Attackers</b> plant the bomb at A or B and guard it for ${RULES.fuse} seconds. <b class="def">Defenders</b> stop them, or defuse it. A team also wins when every enemy is dead. After ${RULES.half} rounds the teams change sides.</p><h3>Together on WiFi</h3><p>Choose Play on WiFi in the menu, then create a server or join one. ${kb('team')} changes team. The host opens the host menu with ${kb('term')} to start the match, change the map, add bots and kick players.</p><h3>Money</h3><p>Kills, rounds and bombs pay money. Spend it in the shop ${kb('buy')} while you stand at your own spawn. Die, and you lose what you carried.</p><h3>Fighting</h3><p>Stand still to aim well. Heads take four times the damage. Hold ${kb('fire')} to draw a bow. Grenades fly when you let go.</p><h3>When you die</h3><p>${kb('fire')} shows the next teammate. ${kb('use')} takes over a bot for the rest of the round.</p><h3>On the Face Planet</h3><p>Run from the red circles: a beer can or a sausage lands there. Old ladies on jumping balls scream before they leap, and you explode if one hits you, so step aside. Catch toilet paper for an extra life. You can carry two.</p><h3>Adverts</h3><p>Every two minutes you may get one. The match goes on behind it, so put the face back together fast to be rid of it.</p></section><section>${ACTIONS.map(([t, L]) => `<h3>${t}</h3>${L.map(([id, l]) => `<div class="hk"><span>${l}</span>${kb(id)}</div>`).join('')}`).join('')}</section></div>`;
 function openSheet(k) {
   snd.page();
   sheet.querySelector('h2').textContent = { set: 'Settings', how: 'How to play', net: 'Play on WiFi' }[k];
@@ -458,6 +473,7 @@ pauseEl.querySelector('[data-host]').onclick = () => {
   hosting(true);
 };
 function toMenu() {
+  ads.drop();
   mode = 'menu';
   RULES.half = 12;
   RULES.win = 13;
@@ -1160,6 +1176,7 @@ function tick(dt, draw = true) {
   if (!g) return;
   clock += dt;
   const run = mode !== 'pause' || online();
+  if (me && run) ads.tick(dt, mode === 'play' && !busyHands() && !tv);
   if (sides.open) sides.draw(g);
   if (hostUi.open) hostUi.draw(g);
   if (run && g) {
@@ -1301,6 +1318,7 @@ window.game = {
     return { mode, view };
   },
   net,
+  ads,
   side,
   hostUi,
   sides,

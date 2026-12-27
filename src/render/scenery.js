@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { sites, map as plan } from '../sim/map.js';
 import { buildPlanet } from './planet.js';
+import { faceWalls } from './walls.js';
 
 // the material names used in src/sim/maps
 export const MATERIALS = { floor: 0x8f959c, floor2: 0xa39a86, wall: 0xc3c7cc, block: 0x7f9aa8, stairs: 0xb0a48c, crate: 0xb98d57 };
@@ -150,6 +151,7 @@ export function buildScenery(world, scene) {
     mesh.castShadow = mesh.receiveShadow = true;
     root.add(mesh);
   }
+  root.add(faceWalls(world.map));
   for (const k in sites) root.add(sign(k, sites[k]));
   const steel = new THREE.MeshLambertMaterial({ color: 0x3f474f });
   const bar = (w, h, d, x, y, z) => {

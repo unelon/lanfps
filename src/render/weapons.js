@@ -3,6 +3,7 @@
 // To use a real model, load it (for example with GLTFLoader) and return it from makeWeapon instead.
 import * as THREE from 'three';
 import { W } from '../sim/weapons.js';
+import { FRUIT, fruit } from './fruit.js';
 
 const DARK = 0x33383e,
   GREY = 0x6c757d,
@@ -98,6 +99,12 @@ export function makeWeapon(id) {
   const group = new THREE.Group(),
     w = W[id];
   let far = 0;
+  if (FRUIT[id]) {
+    const { mesh, muzzle } = fruit(id);
+    mesh.castShadow = true;
+    group.add(mesh);
+    return { id, group, muzzle };
+  }
   if (w?.mode === 'grenade') {
     group.add(new THREE.Mesh(ball, solid(w.color)));
     const cap = new THREE.Mesh(cube, solid(DARK));

@@ -1,6 +1,6 @@
 # LAN FPS
 
-A template for multiplayer first-person shooters in the browser: two teams of five, a bomb, bots, a shop, and matches over WiFi. Everything works, but nothing has a look yet. The models are plain boxes and the game is silent, so you can put your own skins, weapons, maps and sounds on top.
+A template for multiplayer first-person shooters in the browser: two teams of five, a bomb, bots, a shop, and matches over WiFi. Everything works, but nothing has a look yet. The players are plain boxes, the weapons are fruits and turds, and the game is silent, so you can put your own skins, weapons, maps and sounds on top.
 
 ## Start
 
@@ -59,7 +59,7 @@ It prints the address the others open in their browser. One machine holds the ma
 
 **Weapons.** All numbers and texts are in `src/sim/weapons.js`. To add one, copy an entry that works in a similar way, give it a new name, and put it in `SHOP`. The bots choose what to buy in `src/sim/bots.js`.
 
-**What weapons look like.** `makeWeapon(id)` in `src/render/weapons.js` returns `{ group, muzzle }`. Return your own model there, and it appears in the hand, on the ground and in the shop.
+**What weapons look like.** `makeWeapon(id)` in `src/render/weapons.js` returns `{ group, muzzle }`. Return your own model there, and it appears in the hand, on the ground and in the shop. The fruits and turds are in `src/render/fruit.js`, one entry each in `FRUIT`; a weapon without an entry gets a plain shape.
 
 **Players.** `Body` in `src/render/people.js`. Keep the head where `headOf` in `src/sim/game.js` puts it, because that is where headshots count.
 
@@ -68,6 +68,10 @@ It prints the address the others open in their browser. One machine holds the ma
 **Effects.** `src/render/effects.js` has shots, explosions, clouds and the planted bomb.
 
 **Maps.** Copy `src/sim/maps/arena.js`, change it, and add it to `MAPS` in `src/sim/map.js`. The menu finds it by itself. Run the check afterwards. How each material looks is in `src/render/scenery.js`.
+
+**Walls.** `src/render/walls.js` hangs the face on every wall of every map, also of a map you add. It uses the same photo as the planet (`src/render/card.js`). To get plain walls back, take `faceWalls` out of `src/render/scenery.js`.
+
+**Adverts.** Every two minutes each player has a 40% chance of an advert that covers the match until the face puzzle in it is solved. The match goes on meanwhile. `EVERY`, `CHANCE` and the texts are at the top of `src/ui/ads.js`.
 
 **The Face Planet.** A round map with rules of its own. The match runs on a flat plan, and `src/sim/ball.js` lays it around a ball: `src/render/bend.js` does that for the picture, and the map's `setup` in `src/sim/hazards.js` for shots and sight. The shape of the face is in `src/sim/maps/planet.js` and its look in `src/render/planet.js`, which stretches a photo around the ball. The photo is `public/planet.jpg`. It is not in git, because it is of a real person: without it you get a drawn face. To use another photo, change the points in `src/render/photo.js`. The cans, sausages, old ladies and toilet paper are in `src/sim/hazards.js` and `src/render/hazards.js`; the numbers at the top of the first one set how many there are.
 

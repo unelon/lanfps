@@ -4,6 +4,8 @@ import { R, MID, back } from '../sim/ball.js';
 import { EDGE, height, rim, props, sunDir } from '../sim/maps/planet.js';
 import { photo, pixelAt, pixelBehind, uvOf, flat, skin } from './photo.js';
 import { canvas, face } from './portrait.js';
+import { paper } from './walls.js';
+import { SHAPE } from './card.js';
 import { bendTo, bendable, uniforms, GLSL } from './bend.js';
 
 const HAIR = 0x2b1c15,
@@ -134,6 +136,36 @@ function behind(shirt) {
   g.computeVertexNormals();
   return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...(photo ? look(texture(photo)) : { color: shirt ? CLOTH : HAIR }) }));
 }
+// the wall round the edge of the world, with the face on it again and again
+function fence(h = 7) {
+  const N = 720,
+    pos = [],
+    uv = [],
+    idx = [];
+  let way = 0,
+    was = null;
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2, // to the right for someone inside
+      r = rim(-a) + 0.4,
+      u = Math.sin(-a) * r,
+      v = Math.cos(a) * r,
+      y = height(u, v);
+    if (was) way += Math.hypot(u - was[0], v - was[1]);
+    was = [u, v];
+    pos.push(u + MID, y - 0.2, v + MID, u + MID, y + h, v + MID);
+    uv.push(way, 0, way, 1);
+    if (i < N) idx.push(i * 2, i * 2 + 2, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 1);
+  }
+  const n = Math.round(way / (h * SHAPE)) / way;
+  for (let i = 0; i < uv.length; i += 2) uv[i] *= n;
+  const g = new THREE.BufferGeometry(),
+    m = paper();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, m);
+}
 const crateFace = () =>
   canvas(256, (x, n) => {
     x.fillStyle = '#d9a520';
@@ -196,6 +228,7 @@ export function buildPlanet(world, scene) {
   add(ground());
   add(behind(true), false);
   add(behind(false), false);
+  const wall = add(fence(), false);
   const crates = new THREE.InstancedMesh(
       new THREE.BoxGeometry(2, 1, 2).translate(0, 0.5, 0),
       new THREE.MeshLambertMaterial({ map: texture(crateFace()) }),
@@ -216,7 +249,7 @@ export function buildPlanet(world, scene) {
     update(stage) {
       const { cam, sun } = stage,
         S = sun.shadow;
-      crates.visible = cam.position.y < FAR; // nothing but the face, from space
+      crates.visible = wall.visible = cam.position.y < FAR; // nothing but the face, from space
       if (!was) {
         was = {
           stage,
