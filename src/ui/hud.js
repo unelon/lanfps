@@ -399,9 +399,9 @@ export class Hud {
     S(h.children[0], 'hp', Math.max(0, v.hp));
     S(h.querySelector('u').style, 'hw', Math.max(0, v.hp) + '%', 'width');
     S(h, 'hc', 'stat' + (v.hp <= 25 ? ' low' : ''), 'className');
-    const guard = v.guard || 0;
+    const guard = (v.guard || 0) + (v.beast || 0);
     S(a.children[0], 'ar', v.armor + guard);
-    S(a.children[1], 'al', (v.helm ? 'Vest and helmet' : guard && !v.armor ? 'Mount' : 'Vest') + (guard && v.armor ? ' + mount' : ''));
+    S(a.children[1], 'al', (v.helm ? 'Vest and helmet' : guard && !v.armor ? (v.beast ? 'Elephant' : 'Mount') : 'Vest') + (guard && v.armor ? (v.beast ? ' + elephant' : ' + mount') : ''));
     S(a.querySelector('u').style, 'aw', Math.min(100, v.armor + guard) + '%', 'width');
     const it = g.held(v),
       w = it && W[it.id];
@@ -440,6 +440,8 @@ export class Hud {
     if (v.fast || v.kit) sl.push([0, GEAR[v.fast ? 'fastkit' : 'kit'].name]);
     if (v.saddle) sl.push([0, GEAR.saddle.name]);
     if (v.barding) sl.push([0, GEAR.barding.name]);
+    if (GEAR[v.mount]) sl.push([0, GEAR[v.mount].name]);
+    if (v.anti) sl.push([0, `Gravity ${v.grav}${v === me ? ` ${K('lighter')}${K('heavier')}` : ''}`]);
     S(q.slots, 'sl', sl.map(([n, x]) => `<div class="${v.cur === n ? 'on' : ''}">${x}<kbd>${n || ''}</kbd></div>`).join(''), 'innerHTML');
     // crosshair
     const scoped = v.zoom > 0;
@@ -486,6 +488,7 @@ export class Hud {
       else if (g.canPlant(me, true)) tip = 'Hold ' + K('use') + ' to get off and plant the bomb';
       else if (g.canDefuse(me, true)) tip = 'Hold ' + K('use') + ' to get off and defuse the bomb';
       else if (g.halted(me)) tip = 'Your horse needs a moment. A saddle prevents this';
+      else if (me.mount === 'pelican' && me.ground && (g.phase === 'warmup' || (g.phase === 'live' && g.time < g.liveAt + 8))) tip = `${K('jump')} takes off, and goes up. ${K('duck')} goes down`;
       else if (g.phase !== 'freeze' && g.mountNear(me)) tip = K('use') + ' gets on the mount';
       else if (g.phase === 'freeze' && !this.shopOpen) tip = K('buy') + ' opens the shop';
       else if (it?.id === 'trap') tip = g.trapSpot(me) ? K('fire') + ' puts it on the wall' : 'Go close to a wall and look at it';
@@ -665,7 +668,7 @@ export class Hud {
   fillShop() {
     const g = this.g,
       p = this.me,
-      k = [p.money, p.nades.join(), p.prim?.id, p.side?.id, p.armor, p.helm, p.kit, p.fast, p.crates, p.turrets, p.saddle, p.barding, this.cat, this.info].join(
+      k = [p.money, p.nades.join(), p.prim?.id, p.side?.id, p.armor, p.helm, p.kit, p.fast, p.crates, p.turrets, p.saddle, p.barding, p.mount, p.beast, p.anti, this.cat, this.info].join(
         '|',
       );
     if (this.cache.shop === k) return;
@@ -679,6 +682,8 @@ export class Hud {
       (id === 'crate' && p.crates > 0) ||
       (id === 'turret' && p.turrets > 0) ||
       ((id === 'saddle' || id === 'barding') && p[id]) ||
+      p.mount === id ||
+      (id === 'antigrav' && p.anti) ||
       (id === 'vest' && p.armor >= 100) ||
       (id === 'helm' && p.helm);
     const i = this.info,
@@ -725,6 +730,9 @@ export class Hud {
         this.me.kit,
         this.me.saddle,
         this.me.barding,
+        this.me.mount,
+        this.me.beast,
+        this.me.anti,
         this.me.fast,
         this.me.crates,
         this.me.turrets,

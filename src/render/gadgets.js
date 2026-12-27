@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BUILD } from '../sim/weapons.js';
+import { makePet } from './pets.js';
 
 const mats = {};
 const mat = (color, o = {}) => (mats[color + JSON.stringify(o)] ||= new THREE.MeshLambertMaterial({ color, ...o }));
@@ -198,6 +199,25 @@ export function turret(side = 'def') {
 
 // what makeWeapon asks for, by name
 export const SPECIAL = {
+  goat: () => makePet('goat').group,
+  elephant: () => makePet('elephant').group,
+  pelican() {
+    const p = makePet('pelican');
+    p.pose(0, 0, 0, true, 0.1, 1); // with its wings out
+    return p.group;
+  },
+  antigrav() {
+    const g = new THREE.Group(),
+      dark = mat(0x2d3440),
+      glow = new THREE.MeshBasicMaterial({ color: 0x6fe7ff }),
+      ring = new THREE.TorusGeometry(1, 0.13, 8, 28);
+    put(g, cube, dark, [0.3, 0.34, 0.12], [0, 0, 0]);
+    for (const s of [-1, 1]) put(g, can, mat(0x8d99a6), [0.055, 0.32, 0.055], [s * 0.19, 0, 0]);
+    put(g, ring, glow, [0.1, 0.1, 0.1], [0, 0.02, 0.07]);
+    put(g, ball, glow, [0.045, 0.045, 0.045], [0, 0.02, 0.07]);
+    for (const s of [-1, 1]) put(g, ball, glow, [0.05, 0.08, 0.05], [s * 0.19, -0.22, 0]);
+    return g;
+  },
   lasse() {
     const g = new THREE.Group(),
       m = mat(0x4c5a72);

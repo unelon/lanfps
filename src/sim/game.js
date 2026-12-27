@@ -3,6 +3,7 @@ import { World } from './world.js';
 import { Nav } from './nav.js';
 import { W, GEAR, GRENADES, THICK, VORTEX, FART, TRAP, MAYFLY, CANOPY, BARE, SHOVE_MAX, costOf, offer, damage, shieldOf, spreadOf } from './weapons.js';
 import { gadgets } from './gadgets.js';
+import { ANIMAL, GRAVITY, animals } from './animals.js';
 import { GW, GH, facing, sites, spawns, buyZones, inRect, heightOf, zoneName, map } from './map.js';
 import { Brain, Council } from './bots.js';
 
@@ -379,6 +380,10 @@ export class Game {
     p.fast = false;
     p.crates = 0;
     p.turrets = 0;
+    p.mount = null;
+    p.beast = 0;
+    p.anti = false;
+    p.grav = GRAVITY.high;
   }
   floor(x, z) {
     const h = this.world.ray(x, 2.4, z, 0, -1, 0, 6);
@@ -423,6 +428,7 @@ export class Game {
     this.phaseEnd = this.time + R.freeze;
     this.liveAt = 0;
     this.shots.length = this.items.length = this.thrown.length = this.clouds.length = this.traps.length = this.drones.length = 0;
+    this.homecoming();
     this.mounts = [];
     this.droppings = [];
     this.mountSpots = { atk: this.pickSpot('atk'), def: this.pickSpot('def') };
@@ -492,7 +498,7 @@ export class Game {
       swing: null,
       drawAt: 0,
       killsRound: 0,
-      mount: null,
+      mount: ANIMAL[p.mount] ? p.mount : null, // an animal you bought stays
       stopAt: 0,
       dropped: false,
       guard: 0,
@@ -587,6 +593,8 @@ export class Game {
     if (id === 'kit' && (p.kit || p.fast)) return 'Already have it';
     if (id === 'fastkit' && p.fast) return 'Already have it';
     if ((id === 'saddle' || id === 'barding') && p[id]) return 'Already have it';
+    if (id === 'antigrav' && p.anti) return 'Already have it';
+    if (ANIMAL[id] && p.mount === id && p.beast >= (ANIMAL[id].hp || 0)) return 'Already have it';
     if (w && w.slot === 4) {
       if (w.mode === 'grenade' && p.nades.filter(thrown).length >= 4) return 'No room for more';
       if (p.nades.filter((q) => q === id).length >= w.max) return 'Carrying the most you can';
@@ -605,9 +613,11 @@ export class Game {
       if (id === 'kit') p.kit = true;
       else if (id === 'fastkit') p.fast = true;
       else if (id === 'saddle') p.saddle = true;
+      else if (id === 'antigrav') p.anti = true;
+      else if (ANIMAL[id]) this.adopt(p, id);
       else if (id === 'barding') {
         p.barding = true;
-        if (p.mount) p.guard = this.guardOf(p);
+        if (p.mount && !ANIMAL[p.mount]) p.guard = this.guardOf(p);
       } else {
         p.armor = 100;
         if (id === 'helm') p.helm = true;
@@ -853,9 +863,13 @@ export class Game {
     const it = this.held(p),
       w = it ? W[it.id] : W.knife;
     // crouch
-    const wantC = !!c.duck || (p.use && p.use.kind === 'plant');
+    const beast = ANIMAL[p.mount],
+      ox = p.x,
+      oz = p.z;
+    let air = this.flying(p);
+    const wantC = (!!c.duck && !air) || (p.use && p.use.kind === 'plant');
     const nc = Math.max(0, Math.min(1, p.crouch + (wantC ? 1 : -1) * dt * 7));
-    const tall = p.mount ? RIDING : TALL,
+    const tall = beast ? beast.tall : p.mount ? RIDING : TALL,
       nh = Math.max(p.h - dt * 4, Math.min(p.h + dt * 4, tall - 0.55 * nc)); // getting on and off takes a moment
     if (nh <= p.h || !this.world.body(p, p.x, p.y + 0.005, p.z, nh)) {
       p.crouch = nc;
@@ -875,7 +889,8 @@ export class Game {
       f = s = 0;
     }
     let max = w.move * (p.zoom ? 0.55 : 1) * (p.draw > 0.1 && w.mode === 'bow' ? 0.72 : 1);
-    if (p.mount) max *= p.saddle ? RULES.mountSpeed : RULES.mountBare;
+    if (beast) max *= beast.speed;
+    else if (p.mount) max *= p.saddle ? RULES.mountSpeed : RULES.mountBare;
     if (c.walk && p.crouch < 0.5) max *= 0.5;
     max *= 1 - 0.66 * p.crouch;
     if (t < p.slowUntil) max *= 0.8;
@@ -884,7 +899,7 @@ export class Game {
     const sy = Math.sin(p.yaw),
       cy = Math.cos(p.yaw);
     // air accelerate: jump and hold back, and you shoot forward
-    if (f < 0 && !p.ground && !p.brain && !p.rung) {
+    if (f < 0 && !p.ground && !p.brain && !p.rung && !air) {
       const v = -sy * p.vx - cy * p.vz,
         a = Math.max(0, Math.min(AIR_TOP - v, AIR_PUSH * -f * dt));
       p.vx -= sy * a;
@@ -907,7 +922,8 @@ export class Game {
       this.emit('jump', { p });
     }
     p.wasJump = !!c.jump && !c.jumpBuffer;
-    if (p.ground) {
+    air = this.flying(p);
+    if (p.ground || air) {
       const sp = Math.hypot(p.vx, p.vz);
       if (sp > 0) {
         const n = Math.max(0, sp - Math.max(sp, STOP) * FRICTION * dt) / sp;
@@ -961,9 +977,11 @@ export class Game {
             p.vz += nz * a;
           }
         }
-    p.vy -= (map.gravity ?? G) * dt * (thick && !p.ground ? 0.35 : 1);
+    if (air) this.flap(p, c, max, dt);
+    else p.vy -= (map.gravity ?? G) * this.weight(p) * dt * (thick && !p.ground ? 0.35 : 1);
     p.landed = 0;
     this.world.move(p, dt);
+    this.fence(p, ox, oz, map.top);
     // whoever climbs out of the map and falls comes back to where they last stood
     if (p.ground) p.safe = [p.x, p.y, p.z];
     else if (p.y < -9) {
@@ -1305,6 +1323,8 @@ export class Game {
       nk = capsule(ox, oy, oz, dx, dy, dz, H.neck, H.a, 0.07 + fat);
     if (near < max) best = { t: near, part: c0 < Infinity ? 'head' : 'chest' }; // the middle of the shot decides, even if its edge touches first
     if (nk < max && (!best || nk < best.t) && c0 === Infinity) best = { t: nk, part: 'chest' };
+    const an = this.rayAnimal(q, ox, oy, oz, dx, dy, dz, max, fat, cyl);
+    if (an && (!best || an.t < best.t)) best = an;
     const b1 = cyl(0.27 + fat, q.y + h * 0.47, q.y + h - 0.36);
     if (b1 !== null && (!best || b1 < best.t)) {
       const y = oy + dy * b1;
@@ -1498,7 +1518,7 @@ export class Game {
   }
   wound(p, q, w, dist, part, base, x, y, z, d) {
     if (part === 'shield') return this.block(p, q, w, base * Math.pow(w.fall ?? 1, dist / 12.7), x, y, z, d);
-    if (w.flat && part !== 'head') part = 'chest';
+    if (w.flat && part !== 'head' && part !== 'trunk') part = 'chest';
     const r = damage(w, dist, part, q, base);
     if (w.slow && !this.shieldStops(q, d)) q.slowUntil = this.time + 0.8;
     // spent pellets and half-drawn arrows shove less
@@ -1519,11 +1539,11 @@ export class Game {
       q,
       p,
       w,
-      n: Math.min(r.hp, q.hp),
+      n: Math.min(r.hp, q.hp + (q.beast || 0)),
       raw: Math.round(r.hp),
       vest: r.covered,
       helm: part === 'head' && r.covered,
-      kills: r.hp >= q.hp,
+      kills: r.hp >= q.hp + (q.beast || 0),
       ...more,
     });
     this.hurt(q, p, r.hp, w.as || w.id, part, r.armor);
@@ -1555,6 +1575,10 @@ export class Game {
   hurt(q, p, n, how, part = null, armor = 0) {
     if (!q.alive || n <= 0 || this.phase === 'over') return;
     if (p && this.phase === 'end' && this.time > this.endAt + 2.2) return; // everyone is watching the replay by now
+    if (q.beast > 0) {
+      n = this.soak(q, p, n, how, part);
+      if (n <= 0) return;
+    }
     n = Math.min(n, q.hp);
     q.hp -= n;
     const vest = q.armor,
@@ -1583,6 +1607,7 @@ export class Game {
     if (at) this.uncharm(at);
     q.alive = false;
     q.mount = null; // it dies with its rider
+    q.beast = 0;
     q.guard = 0;
     q.h = Math.min(q.h, TALL);
     q.deadAt = this.time;
@@ -2672,12 +2697,12 @@ export class Game {
   }
   // the horse stands still for a moment. Your own screen works this out too, so it must only depend on p and the time
   halted(p) {
-    return !!p.mount && !p.saddle && this.time >= p.stopAt && this.time < p.stopAt + RULES.mountStop;
+    return !!p.mount && !ANIMAL[p.mount] && !p.saddle && this.time >= p.stopAt && this.time < p.stopAt + RULES.mountStop;
   }
   // One for each team, a moment into the round. It has no health: it dies with whoever rides it.
   stepMounts() {
     for (const p of this.players) {
-      if (!p.alive || !p.mount) continue;
+      if (!p.alive || !p.mount || ANIMAL[p.mount]) continue;
       const into = this.time - p.stopAt;
       if (into > 0.8 && !p.dropped) {
         p.dropped = true;
@@ -2731,7 +2756,9 @@ export class Game {
     this.mounts = this.mounts.filter((o) => o !== m);
     p.mount = m.team;
     p.worn = m.worn;
-    p.guard = this.guardOf(p);
+    p.beast = m.beast || 0;
+    p.keeper = m.owner;
+    p.guard = ANIMAL[m.team] ? 0 : this.guardOf(p);
     p.stopAt = this.time + m.left; // getting off and on again does not start it over
     p.dropped = m.dropped;
     this.emit('ride', { p });
@@ -2753,9 +2780,10 @@ export class Game {
       at = { x, y, z };
       break;
     }
-    this.mounts.push({ team: p.mount, ...at, yaw: p.yaw, worn: p.worn, left: p.stopAt - this.time, dropped: p.dropped });
+    this.mounts.push({ team: p.mount, ...at, yaw: p.yaw, worn: p.worn, beast: p.beast, owner: p.keeper, left: p.stopAt - this.time, dropped: p.dropped });
     p.mount = null;
     p.guard = 0;
+    p.beast = 0;
     this.emit('unride', { p });
   }
 
@@ -2870,5 +2898,5 @@ export class Game {
     return zoneName(p.x, p.z, p.y);
   }
 }
-Object.assign(Game.prototype, gadgets);
+Object.assign(Game.prototype, gadgets, animals);
 export { dirOf, GRENADES };

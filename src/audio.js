@@ -6,7 +6,7 @@ export const SOUNDS = {};
 /* The names the game plays. A part in <> is optional detail.
   Weapons   shot.<weapon>  swing.<weapon>  reload.<weapon>  deploy.<weapon>  dry  draw.<weapon>  pull  throw  zoom  whizz  caught  pickup
   Hits      impact.<material>  flesh.<head|vest|body>  hit.<head|body>  kill.<head|body>  hurt  death  broke  block  tear
-  Moving    step.<material>  land  jump  mount  ride  unride  relieve
+  Moving    step.<material>  land  jump  mount  ride  unride  relieve  felled
   Grenades  bounce  pop.<grenade>  burst.<weapon|fire|bouncer|vortex>  arm  cloud.<kind>  flare  ring
   Traps     trap.set  trap.on  burst.trap
   Drone     drone.up  drone.hum  drone.down  burst.mayfly

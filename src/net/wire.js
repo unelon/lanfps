@@ -25,6 +25,9 @@ export const slow = (p, t) => ({
   hp: p.hp,
   ar: p.armor,
   mt: p.mount || 0,
+  be: p.beast || 0,
+  ag: +!!p.anti,
+  gv: p.grav,
   gu: p.guard || 0,
   st: r3(p.stopAt || 0),
   he: +p.helm,
@@ -75,6 +78,8 @@ const undo = {
   hp: 'hp',
   ar: 'armor',
   mt: 'mount',
+  be: 'beast',
+  gv: 'grav',
   gu: 'guard',
   st: 'stopAt',
   cu: 'cur',
@@ -105,7 +110,7 @@ const undo = {
   tu: 'turrets',
   bi: 'buildI',
 };
-const yes = { hu: 'human', b: 'brain', al: 'alive', he: 'helm', cx: 'kit', fk: 'fast', sa: 'saddle', ba: 'barding', ch: 'bomb', hv: 'heavy' };
+const yes = { hu: 'human', b: 'brain', al: 'alive', he: 'helm', cx: 'kit', fk: 'fast', ag: 'anti', sa: 'saddle', ba: 'barding', ch: 'bomb', hv: 'heavy' };
 export function patch(p, d, byId) {
   for (const k in d) {
     const v = d[k];

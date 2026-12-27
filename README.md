@@ -39,6 +39,9 @@ It prints the address the others open in their browser. One machine holds the ma
 - A beam trap for the walls, which goes off when an enemy crosses its beam
 - The Mayfly, a drone you fly yourself, which explodes when it crashes
 - A mount for each team, five seconds into the round: faster, with extra shield, and it dies with its rider. It is slow without a saddle from the shop, which also sells horse armour
+- Animals of your own from the shop: a goat (30% faster), an elephant (50% faster, 300 armour of its own, double damage to its head) and a pelican that flies
+- An anti-gravity kit: Z and X set your own gravity from 700, which is normal, down to 100
+- The heaven speaker in the sky over the middle of the map, which plays music in the styles of the nineties. Loudest under it, and only just heard at the edges
 - Things to build and carry (key 6): beer crates to stack, and a turret for the defenders. Also a shield, and a kit that defuses in one second
 - Mind control: hit an enemy with the Rune-AI-mindcontrol-gun and steer them for ten seconds
 - Low gravity, a push forward when you hold back in the air, and lightning every 15 seconds on open ground
@@ -66,13 +69,15 @@ It prints the address the others open in their browser. One machine holds the ma
 
 **Weapons.** All numbers and texts are in `src/sim/weapons.js`. To add one, copy an entry that works in a similar way, give it a new name, and put it in `SHOP`. The bots choose what to buy in `src/sim/bots.js`.
 
-**Special things.** Crates, turrets, the shield, mind control, lightning and dollar bills have their rules in `src/sim/gadgets.js` and their looks in `src/render/gadgets.js`. The one sound made by code is in `src/beatbox.js`.
+**Special things.** Crates, turrets, the shield, mind control, lightning and dollar bills have their rules in `src/sim/gadgets.js` and their looks in `src/render/gadgets.js`. The beatbox made by code is in `src/beatbox.js`.
+
+**Music.** `src/music.js` holds every note and drum hit, all written for this game, and mixes them in a worker. No recordings and no borrowed tunes. `src/heaven.js` is the speaker: `loudness` says how loud it is where you stand. The Music slider in the settings turns it down.
 
 **What weapons look like.** `makeWeapon(id)` in `src/render/weapons.js` returns `{ group, muzzle }`. Return your own model there, and it appears in the hand, on the ground and in the shop.
 
 **Players.** `Body` in `src/render/people.js`. Keep the head where `headOf` in `src/sim/game.js` puts it, because that is where headshots count. An open umbrella stops shots where `canopyOf` puts it.
 
-**Mounts.** `makeMount` in `src/render/mounts.js`. When they come, how fast they are and how much shield they give is in `RULES`. They appear at a random free place in the team's `buyZones`, and `makeMark` draws the mark on the ground.
+**Mounts.** `makeMount` in `src/render/mounts.js`. When they come, how fast they are and how much shield they give is in `RULES`. They appear at a random free place in the team's `buyZones`, and `makeMark` draws the mark on the ground. The animals from the shop, and the anti-gravity kit, have their rules in `src/sim/animals.js`, and `src/render/pets.js` draws the animals.
 
 **Your own hands.** `src/render/hands.js`.
 

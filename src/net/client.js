@@ -541,6 +541,9 @@ export class Mirror extends Game {
     this.net.send({ k: 'buy', id });
     return true;
   }
+  setGrav(p, v) {
+    if (p.anti && !this.puppet(p)) this.net.send({ k: 'grav', v });
+  }
   dropHeld() {
     this.net.send({ k: 'drop' });
   }

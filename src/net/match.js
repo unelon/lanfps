@@ -367,7 +367,8 @@ export function hear({ k, id, name, m }) {
     } catch {
       /* no such thing */
     }
-  } else if (m.k === 'drop') g.dropHeld(b);
+  } else if (m.k === 'grav') g.setGrav(b, m.v);
+  else if (m.k === 'drop') g.dropHeld(b);
 }
 
 export function begin(tell, { name, map }) {
