@@ -1,6 +1,7 @@
 // Everything drawn over the world: status, shop, scoreboard, messages.
 import { W, GEAR, SHOP, GRENADES, costOf, spreadOf } from '../sim/weapons.js';
 import { RULES } from '../sim/game.js';
+import { skinId } from '../sim/herring.js';
 import { sites, bridges, map, GW, GH } from '../sim/map.js';
 import { icon } from '../render/icons.js';
 import { opt, K } from '../settings.js';
@@ -14,6 +15,8 @@ const el = (h, p) => {
   return n;
 };
 const esc = (s) => s.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'));
+const AREA = {'Site A':'A · Rødderne','Site B':'B · Grotten','Mid':'Mid · Kløften',
+  'Attack Spawn':'Landing · Attack', 'Defence Spawn':'Station · Defence'};
 const HOW = { bomb: 'the bomb', fall: 'a fall', fire: 'Fire Grenade', burn: 'burning ground', poison: 'Gas Grenade', host: 'the host' };
 
 export class Hud {
@@ -360,7 +363,8 @@ export class Hud {
     );
     S(ck, 'cc', planted ? 'sign' : g.phase === 'live' && s <= 10 ? 'red' : '', 'className');
     this.radar(v);
-    S(q.place, 'pl', g.place(v));
+    const area=g.place(v);
+    S(q.place, 'pl', AREA[area] || area);
     S(q.money, 'g', `$${(me.driver || me).money.toLocaleString('en')}`);
     const [h, a] = q.life.children;
     S(h.children[0], 'hp', Math.max(0, v.hp));
@@ -370,7 +374,7 @@ export class Hud {
     S(a.children[1], 'al', v.helm ? 'Vest and helmet' : 'Vest');
     S(a.querySelector('u').style, 'aw', v.armor + '%', 'width');
     const it = g.held(v),
-      w = it && W[it.id];
+      w = it && W[skinId(g,it.id)];
     S(q.fps, 'fpc', opt.showFps ? 'sh' : 'hide', 'className');
     if (opt.showFps) S(q.fps, 'fpt', this.fps ? this.fps + ' frames a second' : '');
     S(q.arm.children[0], 'wn', w ? w.name : '');
@@ -390,7 +394,7 @@ export class Hud {
             .map((k) =>
               v.nades
                 .filter((x) => x === k)
-                .map(() => `<em style="background:#${W[k].color.toString(16).padStart(6, '0')}"></em>`)
+                .map(() => `<em style="background:#${W[skinId(g,k)].color.toString(16).padStart(6, '0')}"></em>`)
                 .join(''),
             )
             .join(''),
@@ -605,7 +609,9 @@ export class Hud {
       (c, a) =>
         `<div class="${this.cat === a ? 'open' : ''}"><h3><kbd>${a + 1}</kbd>${c.title}</h3>${c.items
           .map((id) => {
-            const x = W[id] || GEAR[id];
+            if (id==='herring' && g.online) return '';
+            const shown=skinId(g,id);
+            const x = W[shown] || GEAR[id];
             if (x.team && x.team !== p.team) return '';
             const n =
               c.items
@@ -614,17 +620,18 @@ export class Hud {
                   return !y.team || y.team === p.team;
                 })
                 .indexOf(id) + 1;
-            return `<button class="it ${g.whyNot(p, id) ? 'no' : ''} ${own(id) ? 'have' : ''}" data-id="${id}"><kbd>${n}</kbd>${icon(id)}<span class="nm">${x.name}<small>$${costOf(id, p)}</small></span></button>`;
+            return `<button class="it ${g.whyNot(p, id) ? 'no' : ''} ${own(id) ? 'have' : ''}" data-id="${id}"><kbd>${n}</kbd>${icon(shown)}<span class="nm">${x.name}<small>$${costOf(id, p)}</small></span></button>`;
           })
           .join('')}</div>`,
     ).join('')}<aside>${this.detail(i)}</aside></div>`;
   }
   detail(i) {
-    const d = i && (W[i] || GEAR[i]),
+    const shown=skinId(this.g,i);
+    const d = i && (W[shown] || GEAR[i]),
       why = i && this.g.whyNot(this.me, i);
     if (!d) return `<p>Press a number for the group, then a number for the item. Or click.</p><p>${K('buy')} closes the shop.</p>`;
     const bar = (t, v) => `<div class="br"><span>${t}</span><i><u style="width:${Math.round(Math.max(0.03, Math.min(1, v)) * 100)}%"></u></i></div>`;
-    return `${icon(i)}<h4>${d.name}</h4><p>${d.about}</p>${d.dmg ? bar('Damage', (d.dmg * (d.pellets || 1)) / 170) + bar('Through a vest', d.pen) + bar('Speed', Math.min(1, 0.11 / (d.rate + (d.draw || 0) + (d.mag === 1 ? d.reload || 0 : 0)) + 0.04)) + bar('Movement', (d.move - 4.4) / 2) : ''}${why ? `<p class="atk">${why}</p>` : ''}`;
+    return `${icon(shown)}<h4>${d.name}</h4><p>${d.about}</p>${d.dmg ? bar('Damage', (d.dmg * (d.pellets || 1)) / 170) + bar('Through a vest', d.pen) + bar('Speed', Math.min(1, 0.11 / (d.rate + (d.draw || 0) + (d.mag === 1 ? d.reload || 0 : 0)) + 0.04)) + bar('Movement', (d.move - 4.4) / 2) : ''}${why ? `<p class="atk">${why}</p>` : ''}`;
   }
   about(id) {
     if (this.info !== id) {
@@ -649,6 +656,7 @@ export class Hud {
       return;
     }
     const L = SHOP[this.cat].items.filter((z) => {
+      if(z==='herring' && this.g.online) return false;
       const y = W[z] || GEAR[z];
       return !y.team || y.team === this.me.team;
     });

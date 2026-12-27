@@ -15,7 +15,11 @@ const ROOT = fileURLToPath(new URL('../dist/', import.meta.url)),
     '.woff': 'font/woff',
     '.json': 'application/json',
     '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.glb': 'model/gltf-binary',
+    '.hdr': 'application/octet-stream',
     '.svg': 'image/svg+xml',
+    '.mp3': 'audio/mpeg',
     '.mp4': 'video/mp4',
   };
 const http = createServer((req, res) => {

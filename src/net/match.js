@@ -1,5 +1,6 @@
 // One match with everyone in it, on a server (server/room.js) or in the browser of whoever made it (room.worker.js). It runs the real rules at 64 steps a second and tells the browsers what happened.
 import { World } from '../sim/world.js';
+import { FISH_ROOM, FISH_ACTIVE } from '../sim/herring.js';
 import { Nav } from '../sim/nav.js';
 import { Game, RULES, NAMES } from '../sim/game.js';
 import { SKILL } from '../sim/bots.js';
@@ -35,6 +36,7 @@ export const room = {
     const world = new World(buildMap()),
       nav = new Nav(world, [...spawns.atk, ...spawns.def]);
     const g = (this.g = new Game({ online: true, world, nav, skill: this.skill, side: sides?.[0] || 'atk' }));
+    g.herringRoom = !!this.name?.startsWith(FISH_ROOM);
     this.last = { p: new Map(), w: {} };
     this.events = [];
     this.gone = [];
@@ -156,7 +158,7 @@ export const room = {
     const h = this.people.get(this.host);
     send(c.id, {
       k: 'room',
-      name: this.name,
+      name: this.g.herringRoom ? FISH_ACTIVE+this.name.slice(FISH_ROOM.length) : this.name,
       map: this.map,
       host: c.id === this.host,
       hostName: h?.name || '',

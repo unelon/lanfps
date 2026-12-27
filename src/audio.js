@@ -1,7 +1,10 @@
-// Every sound in the game is played by name. There are none yet: put files in public/sounds and name them here.
+// Sound files are loaded relative to public/sounds.
 // A name with a dot falls back to the part before it: 'shot.rifle' uses 'shot' until it has a sound of its own.
 //   export const SOUNDS = { shot: 'shot.mp3', 'shot.rifle': ['rifle1.mp3', 'rifle2.mp3'], step: 'step.mp3' };
-export const SOUNDS = {};
+export const SOUNDS = {
+  hurt: ['av-1.mp3','av-2.mp3','av-3.mp3'],
+  jump: 'jump.mp3',
+};
 /* The names the game plays. A part in <> is optional detail.
   Weapons   shot.<weapon>  swing.<weapon>  reload.<weapon>  deploy.<weapon>  dry  draw.<weapon>  pull  throw  zoom  whizz  caught  pickup
   Hits      impact.<material>  flesh.<head|vest|body>  hit.<head|body>  kill.<head|body>  hurt  death  broke
@@ -56,8 +59,17 @@ export class Sound {
   // at: a player or a place {x, y, z}; leave it out for sounds in your own head. far: how many metres it carries
   play(name, at = null, { vol = 1, rate = 1, far = 60, bus = 'fx', loop = false } = {}) {
     if (!this.c || this.c.state !== 'running') return null;
-    const pick = [SOUNDS[name] ?? SOUNDS[name.split('.')[0]]].flat(),
-      buffer = this.files.get(pick[Math.floor(Math.random() * pick.length)]);
+    const clip = SOUNDS[name] ?? SOUNDS[name.split('.')[0]];
+    if(!clip)return null;
+    let key=clip;
+    if(name==='hurt') {
+      // Multiple shotgun pellets in one frame should produce one voice.
+      if(this.c.currentTime-(this.lastHurt??-1)<.145) return null;
+      const next=Math.floor(Math.random()*2)+1;
+      this.pain=this.pain===undefined?Math.floor(Math.random()*3):(this.pain+next)%3;
+      key=clip[this.pain];
+    } else if(Array.isArray(clip)) key=clip[Math.floor(Math.random()*clip.length)];
+    const buffer=this.files.get(key);
     if (!buffer) return null;
     const s = this.c.createBufferSource(),
       g = this.c.createGain();
@@ -79,6 +91,7 @@ export class Sound {
       p.connect(this.bus[bus]);
     } else g.connect(this.bus[bus]);
     s.start();
+    if(name==='hurt')this.lastHurt=this.c.currentTime;
     this.playing.add(s);
     s.onended = () => this.playing.delete(s);
     return s;

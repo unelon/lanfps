@@ -612,9 +612,14 @@ export const W = {
     about: 'Drags enemies in, swallows shots, then explodes.',
   },
   fog: { name: 'Smoke Grenade', slot: 4, cost: 300, max: 1, mode: 'grenade', short: 'Hides', color: 0x9fb2cc, move: 6.3, about: 'Nobody sees through it.' },
+  herring: {
+    name: 'Surströmming', slot: 4, cost: 400, max: 1, mode: 'grenade', short: 'Repels',
+    color: 0xabed37, move: 6.3,
+    about: 'A tin of fermented herring. Green gas pushes anyone entering it back and makes them dizzy for 3 seconds. No damage.',
+  },
 };
 for (const k in W) W[k].id = k;
-export const GRENADES = ['blind', 'fire', 'poison', 'fog', 'bouncer', 'slowfield', 'vortex'];
+export const GRENADES = ['blind', 'fire', 'poison', 'fog', 'bouncer', 'slowfield', 'vortex','herring'];
 // time runs this slow inside a stolen slowfield: for feet, and for things in the air
 export const THICK = { walk: 0.42, air: 0.16 },
   VORTEX = { r: 6.2, pull: 21, bang: 3.6, dmg: 105 };
@@ -631,7 +636,7 @@ export const SHOP = [
   { title: 'Special', items: ['swarm', 'plasma', 'cryo', 'arc'] },
   { title: 'Heavy', items: ['cluster', 'charge', 'sniper', 'launcher'] },
   { title: 'Gear', items: ['vest', 'helm', 'kit'] },
-  { title: 'Grenades', items: ['blind', 'fire', 'poison', 'fog', 'bouncer', 'slowfield', 'vortex'] },
+  { title: 'Grenades', items: GRENADES },
 ];
 export const costOf = (id, p) => {
   if (id === 'helm' && p && p.armor >= 100 && !p.helm) return 350;

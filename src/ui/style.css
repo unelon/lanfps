@@ -514,7 +514,7 @@ kbd {
 }
 #shop .cols {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr)) minmax(150px, 1.45fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(156px,1.42fr) minmax(162px,1.45fr);
   gap: 10px;
   margin-top: 16px;
 }
@@ -792,24 +792,55 @@ kbd {
   pointer-events: auto;
   background: radial-gradient(ellipse at 30% 40%, rgba(5, 7, 13, 0.2), rgba(5, 7, 13, 0.82));
 }
+.loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 700 16px var(--title);
+  color: #ffba68;
+  letter-spacing: 2px;
+  background: #0a141e;
+}
 #menu {
   display: flex;
-  align-items: center;
+  align-items: safe center;
+  overflow-y: auto;
+  background: linear-gradient(90deg, #050d16fa, #0b151ef2 24%, #0c1620bd 38%, #0616252e 67%, transparent),
+    linear-gradient(0deg,#040b164d,transparent 35%);
 }
 #menu .in {
-  margin-left: 7vw;
-  width: min(560px, 86vw);
+  margin-left: clamp(24px,6.6vw,140px);
+  width: min(458px,85vw);
+  padding: 26px 0;
 }
 #menu h1 {
-  font: 600 clamp(64px, 10.5vw, 132px)/0.86 var(--title);
-  margin: 0 0 10px -4px;
-  color: #f3ead2;
-  text-shadow: 0 4px 40px rgba(0, 0, 0, 0.8);
+  font: italic 900 clamp(58px,min(16vh,13vw),121px)/1 Impact, 'Arial Black', sans-serif;
+  letter-spacing: .016em;
+  color: #fffaf0;
+  margin: 8px 0 0 -3px;
+  white-space: nowrap;
+}
+#menu .matchline, #menu .skilltitle {
+  display: flex;
+  align-items: center;
+  font: 800 12px var(--text);
+  letter-spacing: .19em;
+  text-transform: uppercase;
+  color: #ffb051;
+}
+#menu .matchline i {
+  transform: skew(-25deg);
+  background: #ff792b;
+  width: 7px;
+  height: 17px;
+  box-shadow: 11px 0 #ff9437,22px 0 #ffb051;
+  margin-right: 36px;
 }
 #menu .sub {
-  font-size: 21px;
-  margin: 0 0 26px;
-  max-width: 480px;
+  margin: 6px 0 clamp(16px,4vh,42px);
+  font-size: 16px;
+  color: #c3ced7;
 }
 .pick {
   display: flex;
@@ -858,22 +889,47 @@ kbd {
   background: rgba(255, 255, 255, 0.09);
   color: var(--fg);
 }
-#menu .in {
-  width: min(660px, 88vw);
-}
-#menu h1 {
-  font-size: clamp(56px, min(10vw, 17vh), 128px);
-}
 #menu .pick {
-  margin: 0 0 12px;
+  margin: 0 0 11px;
+  gap: 7px;
 }
-.maps button.on {
-  box-shadow: inset 0 0 0 1px var(--accent);
-  background-color: transparent;
+#menu .pick button {
+  background: #152431de;
+  border: 1px solid #8da3bc38;
+  border-radius: 2px;
+  padding: 12px 16px;
+  font-size: 13px;
+  color: #bbc8d3;
 }
-#menu .go {
-  margin-top: 8px;
+#menu .pick button b {
+  font-size: 19px;
+  line-height: 1.4;
 }
+#menu .pick button.on, #menu .pick button:is(:hover,:focus-visible) {
+  border-color: #ffb152b8;
+  background: #39322aeb;
+}
+#menu .maps button.on {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: none;
+  border-left: 3px solid #ffa546;
+  background: linear-gradient(90deg,#263745ed,#192936b3);
+}
+#menu .maps button b { color: #fff7eb }
+#menu .skilltitle { margin: 20px 0 8px; color: #b7c9d6; font-size: 10px }
+#menu [data-k=skill] button { padding: 8px; text-align: center }
+#menu [data-k=skill] b { font-size: 16px; color: #e2edf5 }
+#menu .rich { margin: 2px 0 18px; font-size: 15px }
+#menu .rich input { width: 19px; height: 19px }
+#menu .launch { display: flex; gap: 7px }
+#menu .go { font-size: 20px; border-radius: 2px; padding: 15px 0; flex: 1 }
+#menu .go:not(.alt) { background: #ffa044; color: #151413; font-weight: 800 }
+#menu .launch .alt { background: #293d51e8 }
+#menu .go:is(:hover,:focus-visible) { background: #ffd28b; color: #10191e }
+#menu .links .go { background: transparent; padding: 17px 0 0; margin-right: 26px; font-size: 16px; color: #d3e1ef }
+#menu .links .go:is(:hover,:focus-visible) { color: #ffc96a }
 .go {
   transition: background 0.12s;
 }
@@ -1048,9 +1104,31 @@ input[type='range']::-webkit-slider-thumb {
 .lnk:hover {
   border-color: var(--accent);
 }
+.ky > div, .bindings {
+  display: grid;
+  grid-template-columns: repeat(3, min(128px,16vw));
+  gap: 6px;
+  justify-content: end;
+}
+.bindings {
+  margin-top: 20px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--dim);
+}
 .ky button {
-  min-width: 128px;
-  margin-left: 6px;
+  min-width: 0;
+  padding-inline: 3px;
+  overflow-wrap: anywhere;
+}
+.sl input[type=number] {
+  width: 92px;
+  padding: 5px 6px;
+  font: 600 16px var(--text);
+  background: #192837;
+  color: var(--accent);
+  border: 1px solid #536576;
+  border-radius: 2px;
 }
 .ky .wait {
   border-color: var(--accent);
@@ -1670,18 +1748,16 @@ input:focus-visible {
 @media (min-width: 901px) and (max-width: 1200px) {
   #shop .cols {
     position: relative;
-    grid-template-columns: repeat(8, 1fr);
+    grid-template-columns: repeat(7,minmax(0,1fr)) minmax(149px,1.45fr);
     gap: 8px;
   }
   #shop .cols aside {
-    position: absolute;
-    left: 25.5%;
-    right: 13%;
-    bottom: -6px;
+    grid-column: 1/-1;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 2px 14px;
     align-content: end;
+    border-left: none;
   }
   #shop aside .ic {
     display: none;
@@ -1696,6 +1772,17 @@ input:focus-visible {
     margin-top: 0;
   }
 }
+#shop h3 { font-size: clamp(13px,1.22vw,18px); white-space: nowrap }
+#shop .it .nm, #shop .cols > div:nth-child(8) .it .nm {
+  display: block;
+  font-size: clamp(12px,1.03vw,15px);
+  overflow-wrap: anywhere;
+}
+#shop .it small { display: block; font-size: 13px }
+#shop .it { min-height: 87px }
+#shop .it .ic { height: 38px }
+#shop aside h4 { font-size: 19px }
+#shop aside p { font-size: 15px }
 /* the grenades: picture at the side, name over price */
 #shop .cols > div:nth-child(8) .it {
   display: flex;
@@ -1720,11 +1807,11 @@ input:focus-visible {
 }
 @media (max-height: 760px) {
   #shop .cols > div:nth-child(8) .it {
-    min-height: 50px;
-    font-size: 15px;
+    min-height: 54px;
+    font-size: 14px;
   }
   #shop .cols > div:nth-child(8) .it .nm {
-    font-size: 15px;
+    font-size: 13px;
   }
   #shop .cols > div:nth-child(8) .it .ic {
     height: 40px;
@@ -1878,6 +1965,14 @@ input:focus-visible {
 }
 .sheet.smoke {
   background: #b8bec4;
+}
+.sheet.stench {
+  background: radial-gradient(ellipse at center, #98be36e6, #476909 85%);
+}
+.lob .fish input {
+  display: inline;
+  width: auto;
+  accent-color: var(--accent);
 }
 .sheet.dead {
   background: rgba(20, 22, 26, 0.5);

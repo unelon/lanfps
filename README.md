@@ -1,11 +1,21 @@
 # LAN FPS
 
-A template for multiplayer first-person shooters in the browser: two teams of five, a bomb, bots, a shop, and matches over WiFi. Everything works, but nothing has a look yet. The models are plain boxes and the game is silent, so you can put your own skins, weapons, maps and sounds on top.
+A browser shooter for two teams of five. Plant or defend the bomb at Udpost 07 with bots or over WiFi. The rainforest, station, lighting, models and textures ship with the game. See [GRAFIK.md](GRAFIK.md) for graphics settings, asset sources and test results.
+
+In a bot match, press **B**, **8**, **8** to buy Surströmming for $400. Select grenades with **4** and release fire to throw. Its green cloud pushes players away on entry and sways the camera for three seconds. On WiFi, select **Surströmming instead of gas** when creating the server to replace the gas grenade for that room. Buy the tin with **B**, **8**, **3** in this mode. Use matching clients for this special mode. Ordinary rooms retain the original gas grenade.
+
+## Controls and audio
+
+Open **Settings → Controls** to adjust **Zoom sensitivity ratio**. The default of 1.000 preserves both zoom speeds. Each action accepts one primary key and two alternatives. Choose **Jump with Space + Wheel up + Wheel down** to reassign both wheel directions from weapon switching to jumping. You can still select weapons with the number keys. Settings persist in this browser.
+
+The jump sound and three alternating local damage voices use the effects volume. Audio starts after the first click.
 
 ## Start
 
+On Windows, double-click **Start spil.cmd**. For a manual start, use Node.js 22.12 or newer.
+
 ```bash
-npm install
+npm ci
 ```
 
 ```bash
@@ -34,7 +44,7 @@ It prints the address the others open in their browser. One machine holds the ma
 
 - Rounds, sides, money, a shop, planting and defusing, overtime
 - 22 weapons and a bomb, covering bullets, bows, throwing, melee, rockets, beams, waves, homing shots and more
-- 7 grenades: flash, fire, gas, smoke, bouncing, slow field, vortex
+- Flash, fire, gas, smoke, bouncing, slow field, vortex and Surströmming grenades
 - Bots with three levels, who buy, take routes, hold places and use grenades
 - Up to 16 people on a server, with a list of servers, team choice, a host menu and spectators
 - A replay of how you died, and of the best kill in the round
@@ -69,10 +79,10 @@ It prints the address the others open in their browser. One machine holds the ma
 
 **Maps.** Copy `src/sim/maps/arena.js`, change it, and add it to `MAPS` in `src/sim/map.js`. The menu finds it by itself. Run the check afterwards. How each material looks is in `src/render/scenery.js`.
 
-**Sounds.** Put files in `public/sounds` and name them in `SOUNDS` in `src/audio.js`. The list of names the game plays is right below it. For example:
+**Sounds.** Put files in `public/sounds` and extend `SOUNDS` in `src/audio.js`. Keep the `hurt` and `jump` entries when adding new sounds.
 
 ```js
-export const SOUNDS = { shot: 'shot.mp3', 'shot.rifle': 'rifle.mp3' };
+Object.assign(SOUNDS, { shot: 'shot.mp3', 'shot.rifle': 'rifle.mp3' });
 ```
 
 **Rules.** Round time, money and rounds to win are in `RULES` at the top of `src/sim/game.js`.

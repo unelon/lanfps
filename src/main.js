@@ -6,12 +6,14 @@ import { Nav } from './sim/nav.js';
 import { Game, RULES } from './sim/game.js';
 import { SKILL } from './sim/bots.js';
 import { W } from './sim/weapons.js';
-import { spawns, sites, useMap, buildMap, MAPS, GW, GH } from './sim/map.js';
+import { spawns, sites, useMap, buildMap, MAPS } from './sim/map.js';
+import { loadModels } from './render/models.js';
+import { sway, FISH_ACTIVE } from './sim/herring.js';
 import { Stage } from './render/stage.js';
 import { buildScenery } from './render/scenery.js';
 import { Body, COLOR } from './render/people.js';
 import { Hands } from './render/hands.js';
-import { Effects, setParticles } from './render/effects.js';
+import { Effects } from './render/effects.js';
 import { makeIcons } from './render/icons.js';
 import { Tape, Show } from './replay.js';
 import { Sound } from './audio.js';
@@ -42,10 +44,17 @@ function setMap(id) {
   nav = new Nav(world, [...spawns.atk, ...spawns.def]);
   scenery?.dispose();
   scenery = buildScenery(world, stage.scene);
+  stage.setMap(world,scenery);
   scenery.id = id;
 }
+const loading = $('<div class="loading">Udpost 07  /  Loading the forest…</div>');
+await loadModels().catch((err) => {
+  loading.textContent = 'Could not load the station models. Reload to try again.';
+  throw err;
+});
 setMap(opt.map in MAPS ? opt.map : Object.keys(MAPS)[0]);
 makeIcons();
+loading.remove();
 const breathe = () => new Promise((r) => setTimeout(r, 30));
 const snd = new Sound();
 snd.vol = opt.vol;
@@ -53,6 +62,10 @@ Object.assign(snd.mix, { fx: opt.vfx, music: opt.vmus });
 const hud = new Hud(ui),
   fx = new Effects(stage),
   hands = new Hands(stage.hands);
+// Compile each first-person material family while the menu is visible.
+for(const id of ['pistol','rifle','herring']) hands.get(id);
+stage.sky.then(()=>stage.renderer.compileAsync(stage.hands,stage.handCam))
+  .catch(error=>console.warn('Weapon precompile skipped',error));
 let g = null,
   me = null,
   fallen = null,
@@ -234,9 +247,12 @@ addEventListener(
   (e) => {
     if (mode !== 'play' || busyHands()) return;
     const n = performance.now();
-    if (Math.abs(e.deltaY) < 2 || n - wheelAt < 70) return;
-    wheelAt = n;
+    if (!e.deltaY) return;
     const a = actionOf(e.deltaY > 0 ? 'WheelDown' : 'WheelUp');
+    if(a !== 'jump') {
+      if(Math.abs(e.deltaY)<2 || n-wheelAt<70) return;
+      wheelAt=n;
+    }
     down(a);
     up(a);
   },
@@ -296,15 +312,22 @@ hud.onBuy = (id) => {
 
 // ------------------------------------------------------------ screens
 const MAPN = Object.fromEntries(Object.entries(MAPS).map(([id, m]) => [id, [m.name, m.about]]));
+MAPN.arena = ['Udpost 07', 'Research station · Two bomb sites'];
 const menu =
-  $(`<div class="veil hide" id="menu"><div class="in"><h1>${TITLE}</h1><p class="sub">Attackers plant the bomb. Defenders stop them. First to ${RULES.win} rounds.</p>
+  $(`<div class="veil hide" id="menu"><div class="in">
+<div class="matchline"><i></i>Bomb defusal &nbsp; / &nbsp; 5 vs 5</div>
+<h1>${TITLE}</h1>
+<p class="sub">First team to win ${RULES.win} rounds takes the match.</p>
 <div class="pick maps" data-k="map">${Object.keys(MAPS)
     .map((m) => `<button data-v="${m}"><b>${MAPN[m][0]}</b>${MAPN[m][1]}</button>`)
     .join('')}</div>
 <div class="pick" data-k="side"><button data-v="atk"><b class="atk">${TEAM.atk}</b>Plant the bomb at A or B</button><button data-v="def"><b class="def">${TEAM.def}</b>Hold the sites, or defuse</button></div>
-<div class="pick" data-k="skill">${SKILL.map((s, i) => `<button data-v="${i}"><b>${s.name}</b>Bots</button>`).join('')}</div>
+<div class="skilltitle">Bot difficulty</div>
+<div class="pick" data-k="skill">${SKILL.map((s, i) => `<button data-v="${i}"><b>${s.name}</b></button>`).join('')}</div>
 <label class="rich"><input type="checkbox">Start with $16,000</label>
-<button class="go">Play with bots</button> <button class="go alt" data-open="net">Play on WiFi</button> <button class="go alt" data-open="set">Settings</button> <button class="go alt" data-open="how">How to play</button></div></div>`);
+<div class="launch"><button class="go">Play with bots</button><button class="go alt" data-open="net">Play on WiFi</button></div>
+<div class="links"><button class="go alt" data-open="set">Settings</button><button class="go alt" data-open="how">How to play</button></div>
+</div></div>`);
 const pauseEl = $(
   '<div class="veil hide" id="pause"><div class="col"><h2>Paused</h2><button class="go">Resume</button><button class="go alt" data-open="set">Settings</button><button class="go alt" data-open="how">How to play</button><button class="go alt hide" data-side="1">Change team</button><button class="go alt hide" data-host="1">Host menu</button><button class="go alt" data-leave="1">Leave the match</button></div></div>',
 );
@@ -319,7 +342,7 @@ const body = sheet.querySelector('.body'),
   setBox = document.createElement('div'),
   panel = new Settings(setBox, apply, snd);
 const how = () =>
-  `<div class="how"><section><h3>The bomb</h3><p><b class="atk">Attackers</b> plant the bomb at A or B and guard it for ${RULES.fuse} seconds. <b class="def">Defenders</b> stop them, or defuse it. A team also wins when every enemy is dead. After ${RULES.half} rounds the teams change sides.</p><h3>Together on WiFi</h3><p>Choose Play on WiFi in the menu, then create a server or join one. ${kb('team')} changes team. The host opens the host menu with ${kb('term')} to start the match, change the map, add bots and kick players.</p><h3>Money</h3><p>Kills, rounds and bombs pay money. Spend it in the shop ${kb('buy')} while you stand at your own spawn. Die, and you lose what you carried.</p><h3>Fighting</h3><p>Stand still to aim well. Heads take four times the damage. Hold ${kb('fire')} to draw a bow. Grenades fly when you let go.</p><h3>When you die</h3><p>${kb('fire')} shows the next teammate. ${kb('use')} takes over a bot for the rest of the round.</p></section><section>${ACTIONS.map(([t, L]) => `<h3>${t}</h3>${L.map(([id, l]) => `<div class="hk"><span>${l}</span>${kb(id)}</div>`).join('')}`).join('')}</section></div>`;
+  `<div class="how"><section><h3>The bomb</h3><p><b class="atk">Attackers</b> plant the bomb at A or B and guard it for ${RULES.fuse} seconds. <b class="def">Defenders</b> stop them, or defuse it. A team also wins when every enemy is dead. After ${RULES.half} rounds the teams change sides.</p><h3>Together on WiFi</h3><p>Choose Play on WiFi in the menu, then create a server or join one. ${kb('team')} changes team. The host opens the host menu with ${kb('term')} to start the match, change the map, add bots and kick players.</p><h3>Money</h3><p>Kills, rounds and bombs pay money. Spend it in the shop ${kb('buy')} while you stand at your own spawn. Die, and you lose what you carried.</p><h3>Fighting</h3><p>Stand still to aim well. Heads take four times the damage. Hold ${kb('fire')} to draw a bow. Grenades fly when you let go. Surströmming repels everyone who enters the green cloud and sways their view for three seconds. On WiFi the host can enable it in place of gas.</p><h3>When you die</h3><p>${kb('fire')} shows the next teammate. ${kb('use')} takes over a bot for the rest of the round.</p></section><section>${ACTIONS.map(([t, L]) => `<h3>${t}</h3>${L.map(([id, l]) => `<div class="hk"><span>${l}</span>${kb(id)}</div>`).join('')}`).join('')}</section></div>`;
 function openSheet(k) {
   snd.page();
   sheet.querySelector('h2').textContent = { set: 'Settings', how: 'How to play', net: 'Play on WiFi' }[k];
@@ -356,7 +379,7 @@ ui.addEventListener('pointerover', (e) => {
 // puts one setting, or all of them, into effect
 function apply(k) {
   const is = (...a) => !k || a.includes(k);
-  if (is('scale')) {
+  if (is('scale','quality')) {
     stage.scale = opt.scale;
     stage.fresh();
   }
@@ -364,8 +387,7 @@ function apply(k) {
     stage.auto = !!opt.auto;
     if (!opt.auto) stage.fresh();
   }
-  if (is('shadows')) stage.setShadow(opt.shadows);
-  if (is('fxk')) setParticles(opt.fxk);
+  if (is('quality','resolution','textures','shadows','shadowRange','aa','ao','reflections','lighting','shafts','scenery','aniso','bloom')) stage.configure();
   if (is('bright')) stage.setBright(opt.bright);
   if (is('vol')) snd.setVol(opt.vol);
   if (is('vfx')) snd.setMix('fx', opt.vfx);
@@ -393,7 +415,7 @@ async function travel(id, then = demo) {
   if (busy || id === scenery.id) return;
   busy = true;
   await breathe();
-  for (const b of bodies) stage.scene.remove(b.root);
+  for (const b of bodies) b.dispose();
   bodies = [];
   g = null;
   setMap(id);
@@ -543,6 +565,7 @@ async function enter(m) {
     return;
   }
   g = new Mirror({ world, nav, net });
+  g.herringRoom = !!now.name?.startsWith(FISH_ACTIVE);
   g.gen = now.gen;
   g.on = event;
   g.you = now.you;
@@ -598,7 +621,7 @@ setInterval(() => {
 // ------------------------------------------------------------ matches
 const bodyOf = (p) => bodies.find((b) => b.p === p);
 function roster() {
-  for (const b of bodies) if (!g.players.includes(b.p)) stage.scene.remove(b.root);
+  for (const b of bodies) if (!g.players.includes(b.p)) b.dispose();
   bodies = g.players.map((p) => bodyOf(p) || new Body(p, stage.scene));
   if (view && !g.players.includes(view)) view = null;
   if (fallen && !g.players.includes(fallen)) fallen = null;
@@ -617,7 +640,7 @@ function wake() {
   hud.cache = {};
 }
 function people() {
-  for (const b of bodies) stage.scene.remove(b.root);
+  for (const b of bodies) b.dispose();
   bodies = g.players.map((p) => new Body(p, stage.scene));
   fx.clear();
 }
@@ -828,7 +851,7 @@ function happen(e, again = false) {
         hands.shot(e.w);
         bump(e.w.rocket ? 0.03 : e.w.pellets || e.w.wave || e.w.beam ? 0.02 : 0.004, 0.03);
       }
-      if (!e.w.beam && !e.w.zap && e.w.mode !== 'throw') fx.flash(muzzle(p));
+      if (!e.w.beam && !e.w.zap && e.w.mode !== 'throw') fx.flash(muzzle(p),p,e.w.id);
       snd.play(`shot.${e.w.id}`, at, { far: e.w.quiet || 60 });
       break;
     case 'tracer': {
@@ -901,7 +924,7 @@ function happen(e, again = false) {
       break;
     case 'hurt':
       if (live && e.q === view) {
-        snd.play('hurt');
+        snd.play('hurt',null,{vol:.82});
         hurtFx = Math.min(1, hurtFx + e.n / 45);
         bump(e.n / 2600 + (e.part === 'head' ? 0.02 : 0));
         if (e.p && e.p !== e.q) hud.hitFrom(e.p.x, e.p.z);
@@ -1145,12 +1168,12 @@ function countdown() {
   if (n !== counting && n > 0 && n <= 3) snd.play('countdown');
   counting = n;
 }
-// the camera behind the menu circles over the map
+// Frame the waterfall through the gap under the root.
 let clock = 0;
 function drift() {
-  const a = clock * 0.06;
-  cam.position.set(GW + Math.sin(a) * 42, 34, GH + Math.cos(a) * 42);
-  cam.lookAt(GW, 0, GH);
+  const a = clock * .115;
+  cam.position.set(10.47 + Math.sin(a) * .78, 1.39 + .15 * Math.sin(a*.7), 35.6 + .6*Math.cos(a));
+  cam.lookAt(21.72, 5.85, 15.18 + .92 * Math.sin(a));
 }
 function tick(dt, draw = true) {
   if (!g) return;
@@ -1242,18 +1265,31 @@ function tick(dt, draw = true) {
       cam.rotation.set(pit + v.punchP + (Math.random() - 0.5) * j, yaw + v.punchY + (Math.random() - 0.5) * j, a ? 0 : 0.5);
       if (v.zoom) fov = (W[G.held(v)?.id]?.zoom || [fov])[v.zoom - 1] ?? fov;
     }
-  } else drift();
+  } else {
+    drift();
+    fov = 58;
+  }
   if (window.game?.look3) {
     const q = window.game.look3;
     hide = null;
     cam.position.set(q[0], q[1], q[2]);
     cam.rotation.set(q[4], q[3], 0);
   }
+  if(view?.alive && !window.game?.look3) {
+    if(view.poisonKind==='herring') view.stenchAt=view.poisonAt;
+    const age=G.time-view.stenchAt;
+    const wave=sway(G.time,view.stenchAt);
+    if(wave) {
+      cam.rotation.z+=.073*wave*Math.sin(age*5.2);
+      cam.rotation.x+=.021*wave*Math.sin(age*8.4);
+      cam.rotation.y+=.028*wave*Math.cos(age*4.85);
+    }
+  }
   cam.fov += (fov - cam.fov) * Math.min(1, dt * 22);
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
   if (tv?.kind === 'death') hud.you(tv.of(tv.key.q), cam);
-  for (const b of bodies) b.update(G, dt, b.p === hide && !!me);
+  for (const b of bodies) b.update(G, dt, b.p === hide && !!me,cam);
   stage.showHands = !!(me && view?.alive && !view.zoom && !window.game?.look3);
   if (stage.showHands) {
     hands.update(G, view, dt, tv || view === me ? look.dx : 0, tv || view === me ? look.dy : 0);
@@ -1267,6 +1303,7 @@ function tick(dt, draw = true) {
   const bl = view && me ? view.blindUntil - T : 0;
   stage.sheet('hurt', hurtFx * 0.8 + (view?.alive && view.hp < 25 && me ? 0.25 : 0));
   stage.sheet('gas', gas * 0.7);
+  stage.sheet('stench', Math.max(fx.inStench*.96,view?.alive?sway(G.time,view.stenchAt)*.39:0));
   stage.sheet('blind', bl > 0 ? bl / 1.3 : 0);
   stage.sheet('dead', me && !tv && !me.alive && view === fallen ? 1 : 0);
   stage.sheet('smoke', fx.inFog * 0.96);
