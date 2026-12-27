@@ -98,6 +98,51 @@ export const W = {
     quiet: 16,
     about: 'Thrown in an arc. Walk over them to take them back.',
   },
+  // A shield. mag is what the canopy can still take, in damage, so it follows the umbrella to the ground and back. open: seconds before it covers you
+  umbrella: {
+    name: 'Umbrella',
+    slot: 2,
+    cost: 800,
+    mode: 'shield',
+    dmg: 24,
+    push: 6.5,
+    pen: 0.7,
+    rate: 0.9,
+    range: 2.2,
+    sweep: 0.35,
+    mag: 400,
+    res: 0,
+    open: 0.35,
+    move: 5.4,
+    reward: 900,
+    about:
+      'Held open in front of you, it stops everything that hits it until it tears. Crouch to cover your legs. Click to shove. It takes the place of your pistol, and is whole again every round.',
+  },
+  // bill: flies like a playing card (see flutter in gadgets.js). flat: the same damage wherever it lands, except the head
+  dollars: {
+    name: 'SimonDollarBills',
+    slot: 2,
+    cost: 800,
+    mode: 'throw',
+    dmg: 20,
+    push: 0.6,
+    pen: 1,
+    fall: 1,
+    rate: 0.3,
+    mag: 8,
+    res: 0,
+    reload: 0,
+    spread: [0.4, 1.2, 0.3, 2.5],
+    kick: [0.5, 0.3],
+    speed: 21,
+    grav: 0,
+    bill: true,
+    flat: true,
+    move: 6.35,
+    reward: 600,
+    quiet: 12,
+    about: 'Eight hundred-dollar bills, thrown like playing cards. 20 damage, 80 to the head. Pick them up again: each one is worth $100.',
+  },
   // cock: made ready again between shots, so rate is the pace you feel, not the reload
   shotgun: {
     name: 'Shotgun',
@@ -479,6 +524,31 @@ export const W = {
     about: 'Quicker and calmer than the rifle, but lighter.',
   },
   // orb: radius of the sphere. It bursts on whatever it meets: dmg to the one it touches, splash to those within blast metres
+  lasse: {
+    name: 'LasseGun',
+    slot: 1,
+    cost: 2200,
+    mode: 'auto',
+    dmg: 56,
+    push: 4.5,
+    pen: 0.76,
+    fall: 1,
+    rate: 0.48,
+    mag: 8,
+    res: 32,
+    reload: 2.4,
+    spread: [0.3, 1.5, 0.25, 4],
+    kick: [1.8, 0.5],
+    speed: 25,
+    grav: 5,
+    orb: 0.42,
+    blast: 1.8,
+    splash: 24,
+    head: true,
+    move: 5.8,
+    reward: 300,
+    about: 'Fires big heads of Lasse. Each one lands with a beatbox bass drum.',
+  },
   plasma: {
     name: 'Plasma Gun',
     slot: 1,
@@ -551,7 +621,101 @@ export const W = {
     zoom: [34, 13],
     move: 5.1,
     reward: 100,
-    about: 'One shot to the body kills. Right click to aim.',
+    twin: 'snipers',
+    about: 'One shot to the body kills. Right click to aim. Buy a second one to hold one in each hand.',
+  },
+  // What a second sniper turns the first one into, so it is not in SHOP itself.
+  // pair: the hands take turns, and this is the shortest time between them. rate is how long each rifle needs after its own shot
+  snipers: {
+    name: 'Dual Snipers',
+    slot: 1,
+    mode: 'gun',
+    dmg: 118,
+    push: 6.2,
+    pen: 0.975,
+    fall: 0.99,
+    rate: 1.7,
+    pair: 0.42,
+    cock: true,
+    mag: 16,
+    res: 48,
+    reload: 3.2,
+    spread: [5.5, 8.5, 5, 12],
+    scoped: [0.06, 3.2, 0.04, 6],
+    kick: [3.4, 0.6],
+    speed: 175,
+    grav: 0,
+    zoom: [34],
+    move: 4.7,
+    reward: 100,
+    about: 'One in each hand: two quick shots, then both need a moment. The scope stays up between the two. Heavy, and slow to reload.',
+  },
+  // rail: straight through the air at once. Whoever it hits is yours to steer for `mind` seconds. people: bots leave it alone
+  mindgun: {
+    name: 'Rune-AI-mindcontrol-gun',
+    slot: 1,
+    cost: 4500,
+    mode: 'gun',
+    dmg: 0,
+    push: 0,
+    pen: 1,
+    fall: 1,
+    rate: 1.2,
+    mag: 1,
+    res: 3,
+    reload: 2.6,
+    spread: [0.1, 2.4, 0.06, 5],
+    kick: [3.2, 0.4],
+    rail: true,
+    mind: 10,
+    people: true,
+    move: 5.4,
+    reward: 300,
+    about: 'A railgun for minds. Hit an enemy and you steer them for 10 seconds, and their own team can be hurt. Your own body stands still meanwhile.',
+  },
+  // nothing gets through it from the front, but you can only walk with it
+  shield: {
+    name: 'Shield',
+    slot: 1,
+    cost: 2200,
+    mode: 'guard',
+    mag: 0,
+    res: 0,
+    people: true,
+    move: 5.2,
+    about: 'Nothing can shoot through it from the front. It takes the place of a main weapon, and you cannot attack while you hold it.',
+  },
+  crate: {
+    name: 'Beer Crate',
+    slot: 6,
+    cost: 100,
+    mode: 'build',
+    move: 6.3,
+    about: 'Build walls, or stack them to reach a roof. Buy as many as you can pay for. Enough shots break them.',
+  },
+  turret: {
+    name: 'Turret',
+    slot: 6,
+    cost: 5000,
+    team: 'def',
+    mode: 'build',
+    move: 6,
+    reward: 300,
+    about: 'Defenders only. Put it anywhere, and it fires homing shots at every enemy it sees. It can be shot to pieces.',
+  },
+  turretshot: {
+    name: 'Turret',
+    as: 'turret',
+    mode: 'none',
+    dmg: 22,
+    push: 0.8,
+    pen: 0.74,
+    fall: 1,
+    spread: null,
+    speed: 19,
+    grav: 0,
+    seek: { turn: 4.2, r: 24, cone: 0.1 },
+    bolt: true,
   },
   bomb: { name: 'Bomb', slot: 5, mode: 'bomb', move: 6.3, about: 'Plant it on a site.' },
 
@@ -600,6 +764,17 @@ export const W = {
     move: 6.3,
     about: 'For seven seconds, people and shots inside move slowly.',
   },
+  bigfart: {
+    name: 'Bigfart-nade',
+    slot: 4,
+    cost: 300,
+    max: 1,
+    mode: 'grenade',
+    short: 'Pushes away',
+    color: 0xa39a2c,
+    move: 6.3,
+    about: 'It stinks for seven seconds. Anyone who tries to run in is pushed out again.',
+  },
   vortex: {
     name: 'Vortex Grenade',
     slot: 4,
@@ -612,37 +787,95 @@ export const W = {
     about: 'Drags enemies in, swallows shots, then explodes.',
   },
   fog: { name: 'Smoke Grenade', slot: 4, cost: 300, max: 1, mode: 'grenade', short: 'Hides', color: 0x9fb2cc, move: 6.3, about: 'Nobody sees through it.' },
+  trap: {
+    name: 'Beam Trap',
+    slot: 4,
+    cost: 500,
+    max: 10,
+    pack: 10,
+    mode: 'trap',
+    short: 'Goes on a wall',
+    color: 0xff5fa8,
+    move: 6.3,
+    about: 'Ten in a pack. Put one on a wall and it throws a beam straight out. An enemy who crosses the beam sets it off. It can be shot from afar.',
+  },
+  mayfly: {
+    name: 'Mayfly',
+    slot: 4,
+    cost: 900,
+    max: 1,
+    mode: 'drone',
+    short: 'Flies',
+    color: 0x5fd0c0,
+    move: 6.3,
+    reward: 300,
+    about:
+      'A little drone that you fly yourself for twelve seconds. It explodes when it crashes. Your body stands still meanwhile and can be hurt, and one shot brings the drone down.',
+  },
+  // what is in your hands while you fly it
+  pad: { name: 'Mayfly', slot: 4, mode: 'none', short: 'Flying', move: 6.3 },
 };
 for (const k in W) W[k].id = k;
-export const GRENADES = ['blind', 'fire', 'poison', 'fog', 'bouncer', 'slowfield', 'vortex'];
+export const GRENADES = ['blind', 'fire', 'poison', 'fog', 'bouncer', 'slowfield', 'bigfart', 'vortex', 'trap', 'mayfly'];
 // time runs this slow inside a stolen slowfield: for feet, and for things in the air
 export const THICK = { walk: 0.42, air: 0.16 },
+  FART = { r: 4.3, out: 7.5 },
+  // hp: how much a thing you built can take. w, h: its size in metres
+  BUILD = { crate: { w: 1, h: 0.75, hp: 150 }, turret: { w: 0.8, h: 1.1, hp: 260, sees: 26, rate: 0.75 } },
+  STORM = { every: 15, r: 2.5 },
   VORTEX = { r: 6.2, pull: 21, bang: 3.6, dmg: 105 };
+// reach: how close to the wall you must be. beam: how far the light goes. arm: seconds before it comes on. most: how many one player can have up
+// A purchase gives pack of them, up to max in the pocket
+export const TRAP = { reach: 2.2, beam: 10, arm: 1.5, size: 0.17, r: 9, dmg: 150, push: 9, most: 10 };
+// speed: metres a second, slow: the same with the walk key held. grip: how fast it answers. life: seconds of power, and then it falls
+// size: half its width. fat: how close a shot must pass to hit it. crash: a softer touch than this, in metres a second, only stops it. top: as high as it goes
+export const MAYFLY = { speed: 10, slow: 4, grip: 3.4, life: 12, size: 0.2, tall: 0.18, fat: 0.3, crash: 3.5, top: 4.2, fall: 14, r: 4.5, dmg: 180, push: 9 };
+// The open canopy: a disc of radius r, out metres ahead of you and down metres below the top of your head. It tips with your aim, at most tilt.
+// thin: how much of a blast from the front still gets through
+export const CANOPY = { r: 0.66, out: 0.7, down: 0.66, tilt: 0.7, thin: 0.3 };
 export const GEAR = {
   vest: { name: 'Vest', cost: 650, about: 'Takes about a third of the damage to the body.' },
   helm: { name: 'Vest and Helmet', cost: 1000, about: 'Guards the head as well.' },
   kit: { name: 'Defuse Kit', cost: 400, team: 'def', about: 'Defuse in 5 seconds instead of 10.' },
+  saddle: {
+    name: 'Saddle',
+    cost: 400,
+    about: 'Ride 50% faster than you run. Without one it is only 10%, and the horse stops to relieve itself every 10 seconds.',
+  },
+  barding: { name: 'Horse Armour', cost: 650, about: 'Your mount gives 100 extra shield instead of 25, on top of your vest.' },
+  fastkit: {
+    name: 'Golden Defuse Kit',
+    cost: 5000,
+    team: 'def',
+    about: 'Defuse in 1 second. You drop it when you die, and another defender can pick it up.',
+  },
 };
 export const SHOP = [
   { title: 'Pistols', items: ['pistol', 'dual', 'javelin', 'dart', 'bolter'] },
-  { title: 'Close range', items: ['shotgun', 'sonic', 'hammer', 'boomerang'] },
+  { title: 'Close range', items: ['shotgun', 'sonic', 'hammer', 'boomerang', 'dollars'] },
   { title: 'Medium', items: ['shortbow', 'smg', 'longbow'] },
-  { title: 'Rifles', items: ['carbine', 'rifle'] },
-  { title: 'Special', items: ['swarm', 'plasma', 'cryo', 'arc'] },
+  { title: 'Rifles', items: ['carbine', 'rifle', 'mindgun'] },
+  { title: 'Special', items: ['swarm', 'plasma', 'cryo', 'arc', 'lasse'] },
   { title: 'Heavy', items: ['cluster', 'charge', 'sniper', 'launcher'] },
-  { title: 'Gear', items: ['vest', 'helm', 'kit'] },
-  { title: 'Grenades', items: ['blind', 'fire', 'poison', 'fog', 'bouncer', 'slowfield', 'vortex'] },
+  { title: 'Gear', items: ['vest', 'helm', 'kit', 'fastkit', 'saddle', 'barding'] },
+  { title: 'Gadgets', items: ['shield', 'umbrella', 'crate', 'turret', 'trap', 'mayfly'] },
+  { title: 'Grenades', items: ['blind', 'fire', 'poison', 'fog', 'bouncer', 'slowfield', 'bigfart', 'vortex'] },
 ];
+// what buying this really gives you: a second sniper makes a pair
+export const offer = (id, p) => (W[id]?.twin && p?.prim?.id === id ? W[id].twin : id);
 export const costOf = (id, p) => {
   if (id === 'helm' && p && p.armor >= 100 && !p.helm) return 350;
   return (W[id] || GEAR[id]).cost;
 };
+// the vest, and on top of it what a mount gives its rider
+export const shieldOf = (p) => p.armor + (p.guard || 0);
 export function damage(w, dist, part, target, base = w.dmg) {
   let d = base * Math.pow(w.fall ?? 1, dist / 12.7) * PART[part];
   const covered = part === 'head' ? target.helm : part !== 'legs';
-  if (covered && target.armor > 0) {
+  const shield = shieldOf(target);
+  if (covered && shield > 0) {
     const through = d * w.pen,
-      eaten = Math.min(target.armor, (d - through) * 0.5);
+      eaten = Math.min(shield, (d - through) * 0.5);
     return { hp: Math.floor(through), armor: Math.ceil(eaten), covered: true };
   }
   return { hp: Math.floor(d), armor: 0, covered: false };

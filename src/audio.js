@@ -1,12 +1,16 @@
-// Every sound in the game is played by name. There are none yet: put files in public/sounds and name them here.
+import { MADE } from './beatbox.js';
+// Every sound in the game is played by name. The only one so far is made by code (beatbox.js): put files in public/sounds and name them here.
 // A name with a dot falls back to the part before it: 'shot.rifle' uses 'shot' until it has a sound of its own.
 //   export const SOUNDS = { shot: 'shot.mp3', 'shot.rifle': ['rifle1.mp3', 'rifle2.mp3'], step: 'step.mp3' };
 export const SOUNDS = {};
 /* The names the game plays. A part in <> is optional detail.
   Weapons   shot.<weapon>  swing.<weapon>  reload.<weapon>  deploy.<weapon>  dry  draw.<weapon>  pull  throw  zoom  whizz  caught  pickup
-  Hits      impact.<material>  flesh.<head|vest|body>  hit.<head|body>  kill.<head|body>  hurt  death  broke
-  Moving    step.<material>  land  jump
+  Hits      impact.<material>  flesh.<head|vest|body>  hit.<head|body>  kill.<head|body>  hurt  death  broke  block  tear
+  Moving    step.<material>  land  jump  mount  ride  unride  relieve
   Grenades  bounce  pop.<grenade>  burst.<weapon|fire|bouncer|vortex>  arm  cloud.<kind>  flare  ring
+  Traps     trap.set  trap.on  burst.trap
+  Drone     drone.up  drone.hum  drone.down  burst.mayfly
+  Special   lightning  build.<crate|turret>  wreck.<crate|turret>  shot.turretshot  clang
   Bomb      plant  defuse  planted  defused  beep  explode
   Match     countdown  go  win  lose  takeover  radio
   Menus     hover  tap  click  page  buy  refuse                                                             */
@@ -44,6 +48,18 @@ export class Sound {
       console.warn(`Sound ${f}:`, e.message);
     }
   }
+  // a sound that code makes, kept after the first time
+  made(name) {
+    if (!MADE[name]) return null;
+    let b = this.files.get('made ' + name);
+    if (!b) {
+      const d = MADE[name](this.c.sampleRate);
+      b = this.c.createBuffer(1, d.length, this.c.sampleRate);
+      b.copyToChannel(d, 0);
+      this.files.set('made ' + name, b);
+    }
+    return b;
+  }
   setVol(v) {
     this.vol = v;
     if (this.c) this.master.gain.value = v;
@@ -57,7 +73,7 @@ export class Sound {
   play(name, at = null, { vol = 1, rate = 1, far = 60, bus = 'fx', loop = false } = {}) {
     if (!this.c || this.c.state !== 'running') return null;
     const pick = [SOUNDS[name] ?? SOUNDS[name.split('.')[0]]].flat(),
-      buffer = this.files.get(pick[Math.floor(Math.random() * pick.length)]);
+      buffer = this.files.get(pick[Math.floor(Math.random() * pick.length)]) || this.made(name);
     if (!buffer) return null;
     const s = this.c.createBufferSource(),
       g = this.c.createGain();

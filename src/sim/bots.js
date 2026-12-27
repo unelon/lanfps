@@ -1,9 +1,11 @@
 // Bot minds. A Brain drives one player through the same inputs a person has.
 // A Council makes the plan for a whole team each round.
-import { W, spreadOf } from './weapons.js';
+import { W, BUILD, TRAP, MAYFLY, spreadOf } from './weapons.js';
 const LOB = 20;
 import { sites, spawns, holds, routes, lobs, map, zoneName } from './map.js';
 
+// grenades that do no harm
+const SOFT = ['fog', 'slowfield', 'bigfart'];
 const TAU = Math.PI * 2,
   wrap = (a) => {
     a = (a + Math.PI) % TAU;
@@ -248,7 +250,7 @@ export class Council {
       let best = null,
         bd = 1e9;
       for (const p of this.bots) {
-        const d = dist(p, r) - (p.kit ? 12 : 0) + (p === this.defuser ? -6 : 0);
+        const d = dist(p, r) - (p.fast ? 20 : p.kit ? 12 : 0) + (p === this.defuser ? -6 : 0);
         if (d < bd) {
           bd = d;
           best = p;
@@ -261,7 +263,7 @@ export class Council {
         this.ready = !foes || left < 28 || L.every((p) => p.brain?.save || dist(p, r) < 27) || L.filter((p) => dist(p, r) < 27).length > foes;
       }
       for (const p of this.bots) {
-        const need = (dist(p, r) * 1.25) / 5.7 + (p.kit ? 5 : 10);
+        const need = (dist(p, r) * 1.25) / 5.7 + g.defuseTime(p);
         p.brain.save = need > left + 0.5 && !(r.defuser && r.defuser.use) ? true : left < 3.2 && !r.defuser?.use ? true : false;
       }
       this.calm = !foes;
@@ -343,8 +345,19 @@ export class Brain {
       guard: null,
       mind: 0,
       runs: g.rand() < 0.75,
+      block: null,
+      blockT: 0,
+      prey: null,
+      preyT: 0,
       loot: null,
       lootT: 0,
+      rig: null,
+      rigT: g.time + 16 + g.rand() * 8,
+      snag: null,
+      bug: null,
+      sky: null,
+      skyT: g.time + 14 + g.rand() * 14,
+      brollyT: 0,
     });
     this.aimYaw = p.yaw;
     this.aimPitch = 0;
@@ -384,7 +397,7 @@ export class Brain {
       this.hide = null;
       return;
     }
-    if (!by || by.team === this.p.team) return;
+    if (!by || by.army === this.p.army) return;
     if (!this.target) {
       this.heard = { x: by.x, y: by.y, z: by.z, t: now, d: 1, kind: 'hit' };
       if (!this.hide && !this.p.use && dist(by, this.p) > 7 && this.wit(0.7)) this.takeCover([by], 'hit');
@@ -418,7 +431,7 @@ export class Brain {
       avg = mates.reduce((a, q) => a + q.money, 0) / mates.length;
     const full = 3700;
     if (!p.prim) {
-      const scoped = mates.filter((q) => q.prim?.id === 'sniper').length;
+      const scoped = mates.filter((q) => q.prim?.id === 'sniper' || q.prim?.id === 'snipers').length;
       if (p.money >= 5900 && !scoped && r() < 0.36) buy('sniper');
       else if (p.money >= 7200 && !mates.some((q) => q.prim?.id === 'launcher') && r() < 0.3) buy('launcher');
       else if (p.money >= full) {
@@ -456,15 +469,22 @@ export class Brain {
         );
       } else if (p.money >= 3100 && r() < 0.6 && avg > 2900) buy(pick(r, ['longbow', 'smg', atk ? 'plasma' : 'carbine', 'carbine']));
       else if (p.money >= 2000 && ((avg < 3000 && g.streak[p.squad] < 2) || r() < 0.4))
-        buy(pick(r, ['shortbow', 'shortbow', 'boomerang', 'shortbow', 'swarm', 'sonic', 'sonic', 'shotgun', 'hammer']));
+        buy(pick(r, ['shortbow', 'shortbow', 'boomerang', 'shortbow', 'swarm', 'sonic', 'lasse', 'lasse', 'shotgun', 'hammer']));
       else if (g.score[0] + g.score[1] === 11 || Math.max(...g.score) === 12) buy(pick(r, ['smg', 'shortbow', 'boomerang']));
       else if (p.money < 2000 && r() < 0.4) buy(pick(r, ['dual', 'bolter', 'dart']));
     }
+    // rich, and still with the sniper from last round: now and then one for the other hand
+    if (p.prim?.id === 'sniper' && p.money >= 7500 && r() < 0.35) buy('sniper');
     if (p.prim || p.money > 3000) {
       if (p.money >= 1000) buy('helm');
       buy('vest');
     }
+    if (!atk && p.money >= 9000 && r() < 0.25) buy('fastkit');
     if (!atk && p.money >= 400 && r() < 0.8) buy('kit');
+    if (p.prim && !W[p.prim.id].zoom && W[p.prim.id].mode !== 'melee' && p.side?.id === 'pistol' && p.money >= 1300 && r() < (atk ? 0.2 : 0.06))
+      buy('umbrella');
+    if (p.prim && p.money > 900 && r() < (atk ? 0.15 : 0.35)) buy('trap');
+    if (p.prim && p.money > 1700 && r() < 0.14) buy('mayfly');
     if (p.prim)
       for (const id of [
         'fog',
@@ -473,7 +493,7 @@ export class Brain {
           ['fire', 'bouncer'],
           ['slowfield', 'poison'],
           ['vortex', 'fire'],
-          ['bouncer', 'slowfield'],
+          ['bouncer', 'bigfart'],
         ][Math.floor(r() * 4)],
         'blind',
       ])
@@ -491,7 +511,7 @@ export class Brain {
     let best = null,
       bs = -1e9;
     for (const q of g.players) {
-      if (!q.alive || q.team === p.team) continue;
+      if (!q.alive || q.army === p.army) continue;
       const dx = q.x - p.x,
         dz = q.z - p.z,
         d = Math.hypot(dx, dz),
@@ -499,7 +519,7 @@ export class Brain {
       if (ang > (q === this.target ? 1.9 : 1.0) && d > 2.5) continue;
       const part = g.sees(p, q);
       if (!part) continue;
-      const s = (q === this.target ? 14 : 0) - d - ang * 12 + (q.use ? 10 : 0);
+      const s = (q === this.target ? 14 : 0) - d - ang * 12 + (q.use ? 10 : 0) - (g.shieldStops(q, [dx, 0, dz]) ? 25 : 0);
       if (s > bs) {
         bs = s;
         best = q;
@@ -531,8 +551,8 @@ export class Brain {
       this.visible = true;
       this.lost = { q: best, x: best.x, y: best.y, z: best.z, vx: best.vx, vz: best.vz, t: now };
       if (now > this.seenAt - 0.1) this.council.spot(best, p);
-    } else if (this.target && (!this.target.alive || now - this.lost.t > 0.5)) this.target = null;
-    if (this.lost && !this.lost.q.alive) this.lost = null;
+    } else if (this.target && (!this.target.alive || this.target.army === p.army || now - this.lost.t > 0.5)) this.target = null;
+    if (this.lost && (!this.lost.q.alive || this.lost.q.army === p.army)) this.lost = null;
   }
 
   aim(yaw, pitch, dt, speed) {
@@ -664,6 +684,10 @@ export class Brain {
       now = g.time,
       c = { f: 0, s: 0, yaw: p.yaw, pitch: p.pitch };
     p.cmd = c;
+    if (p.fly) {
+      this.pilot(c, dt);
+      return;
+    }
     if (!this.bought && now > this.buyAt) this.shop();
     if (g.phase === 'freeze') {
       c.yaw = this.aimYaw;
@@ -682,9 +706,13 @@ export class Brain {
     else if (now < this.blindT) this.panic(c, dt);
     else if (now < this.shy && !see) {
       this.aim(this.aimYaw + 2.2, -0.2, dt, 1.4);
+    } else if (this.swat(c, dt, see)) {
+      /* a drone first */
     } else if (this.hide && !p.use) this.cover(c, dt, see);
     else if (see) this.fight(c, dt);
-    else {
+    else if (!p.use && this.tearDown(c, dt)) {
+      /* busy with something somebody built */
+    } else {
       this.travel(c, dt);
       if (!p.use) {
         this.tidy(c);
@@ -699,6 +727,51 @@ export class Brain {
     }
     c.yaw = this.aimYaw;
     c.pitch = this.aimPitch;
+  }
+  // a crate in the way is cut to pieces, and a turret in sight is shot
+  tearDown(c, dt) {
+    const g = this.g,
+      p = this.p,
+      now = g.time;
+    if (!g.crates.length && !g.turrets.length) return false;
+    if (this.block && (this.block.gone || now > this.blockT)) this.block = null;
+    if (!this.block && this.stuck > 0) {
+      this.block = g.crates.find((b) => Math.max(b.x0 - p.x, p.x - b.x1, b.z0 - p.z, p.z - b.z1) < 1 && b.y0 < p.y + 1.5 && b.y1 > p.y + 0.3) || null;
+      this.blockT = now + 4;
+    }
+    if (this.block) {
+      const b = this.block;
+      g.select(p, 3);
+      this.face((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2, dt, 1);
+      c.fire = p.cur === 3;
+      c.f = 0.4;
+      return true;
+    }
+    if (now > this.preyT) {
+      this.preyT = now + 0.25;
+      this.prey =
+        g.turrets.find((b) => b.side !== p.army && Math.hypot(b.x - p.x, b.z - p.z) < 26 && g.world.clear(p.x, g.eye(p), p.z, b.x, b.y1 + 0.1, b.z)) || null;
+    }
+    const b = this.prey;
+    if (!b || b.gone) return false;
+    let it = g.held(p),
+      w = it && W[it.id];
+    if (!w || p.cur > 2 || w.mode === 'melee') {
+      const s = p.prim && W[p.prim.id].mode !== 'melee' ? 1 : p.side ? 2 : 0;
+      if (!s) return false;
+      g.select(p, s);
+      return true;
+    }
+    if (!it.mag && !it.res) return false;
+    const y = b.y0 + BUILD.turret.h * 0.6,
+      d = Math.hypot(b.x - p.x, b.z - p.z) || 1;
+    this.face(b.x, y, b.z, dt, 1);
+    const [yaw, pitch] = g.sight(p.x, g.eye(p), p.z, b.x, y, b.z),
+      off = Math.hypot(wrap(yaw - this.aimYaw), pitch - this.aimPitch);
+    if (w.mode === 'bow') c.fire = !(p.draw > 0.95 && off < 0.3 / d);
+    else c.fire = off < 0.35 / d && (w.mode === 'auto' || !p.wasFire);
+    c.s = Math.sin(now * 2 + this.salt) > 0 ? 0.8 : -0.8;
+    return true;
   }
   // a slow sphere is best sent where someone just hid
   smother(c, dt) {
@@ -724,7 +797,7 @@ export class Brain {
       p = this.p;
     if (p.use) return;
     for (const s of g.shots) {
-      if (!(s.w.orb || s.w.wave) || s.dead || s.by.team === p.team || g.time - s.t < this.sk.react * 1.3) continue;
+      if (!(s.w.orb || s.w.wave) || s.dead || s.side === p.army || g.time - s.t < this.sk.react * 1.3) continue;
       const v = Math.hypot(s.vx, s.vz) || 1,
         nx = s.vx / v,
         nz = s.vz / v,
@@ -767,6 +840,25 @@ export class Brain {
     if (this.runs && g.phase === 'live' && g.time - g.liveAt < 4.5 && !C_near(this)) {
       if (p.cur !== 3) g.select(p, 3);
       return;
+    }
+    if (this.snag || this.rig || this.sky) return;
+    // walk in behind the umbrella while someone is waiting ahead
+    if (p.prim && p.side && W[p.side.id].mode === 'shield') {
+      const news = Math.max(this.lost?.t ?? -9, this.heard?.t ?? -9),
+        up =
+          p.team === 'atk' &&
+          this.council.go &&
+          !this.hide &&
+          !this.throwing &&
+          !p.reloadEnd &&
+          g.time - news < 3 &&
+          p.side.mag > 150 &&
+          g.time > this.brollyT &&
+          p.prim.mag > 0;
+      if (up && p.cur < 3) {
+        if (p.cur !== 2) g.select(p, 2);
+        return;
+      }
     }
     if (p.cur >= 3 && !this.throwing && (p.prim || p.side)) g.select(p, p.prim ? 1 : 2);
     else if (p.cur === 2 && p.prim && p.prim.mag + p.prim.res > 0 && safe) g.select(p, 1);
@@ -992,10 +1084,24 @@ export class Brain {
       it = g.held(p);
       w = it ? W[it.id] : W.knife;
     }
+    // behind the umbrella: close in, shove, and then the gun
+    const brolly = p.side && W[p.side.id].mode === 'shield';
+    if (w.mode === 'shield') {
+      if (p.prim && p.prim.mag + p.prim.res > 0 && (this.hide || d < 8 || p.side.mag < 150 || this.stuck > 0 || now - p.drawAt > (this.pain ? 4 : 2.5))) {
+        this.brollyT = now + 8;
+        g.select(p, 1);
+        return null;
+      }
+      const src = this.visible ? q : this.lost || q;
+      this.aim(...g.sight(p.x, g.eye(p), p.z, src.x, src.y + 1.1, src.z), dt, 1);
+      c.fire = d < w.range;
+      return { w, d, v: Math.hypot(p.vx, p.vz), busy: false, empty: false, bow: false, still: false, reacted, early: false };
+    }
     // a hammer is for arm's reach, a rocket is not
     if (
       p.cur === 1 &&
       p.side &&
+      !brolly &&
       (w.mode === 'melee' ? d > 11 : w.pellets || w.wave ? d > (w.wave ? 14 : 17) && now > p.next + 0.3 : (w.rocket || w.falls) && d < 5.5)
     ) {
       g.select(p, 2);
@@ -1014,7 +1120,7 @@ export class Brain {
       return null;
     }
     const empty = !it || (w.mag && !it.mag);
-    if (w.mag > 1 && empty && p.cur === 1 && p.side && p.side.mag > 0 && d < 14) {
+    if (w.mag > 1 && empty && p.cur === 1 && p.side && !brolly && p.side.mag > 0 && d < 14) {
       g.select(p, 2);
       return null;
     }
@@ -1029,9 +1135,11 @@ export class Brain {
     const src = this.visible ? q : this.lost,
       tx = src.x + (src.vx || 0) * fly * 0.85,
       tz = src.z + (src.vz || 0) * fly * 0.85;
-    const high = this.part === 'head' || (this.headish && !w.orb && !w.rocket && !w.falls && !w.wave && !w.seek),
+    // the shins of someone behind an umbrella are bare while they stand
+    const low = q.crouch < 0.4 && d < 25 && this.salt < sk.wit * 10 && !w.orb && !w.wave && !w.seek && g.guards(q, p.x, g.eye(p), p.z),
+      high = !low && (this.part === 'head' || (this.headish && !w.orb && !w.rocket && !w.falls && !w.wave && !w.seek)),
       hd = high ? g.headOf(q).b : null,
-      ty = src.y + (high ? hd[1] - q.y : q.h * (w.rocket || w.falls ? 0.15 : w.orb ? 0.5 : 0.67)) + 0.5 * (w.grav || 0) * fly * fly;
+      ty = src.y + (high ? hd[1] - q.y : q.h * (low ? 0.13 : w.rocket || w.falls ? 0.15 : w.orb ? 0.5 : 0.67)) + 0.5 * (w.grav || 0) * fly * fly;
     const e = g.eye(p),
       dx = tx - p.x + (high ? hd[0] - q.x : 0),
       dz = tz - p.z + (high ? hd[2] - q.z : 0),
@@ -1093,9 +1201,16 @@ export class Brain {
       L = this.shoot(c, dt);
     if (!L) return;
     const { w, d, v, busy, empty, bow, still, reacted } = L;
-    if (w.mode === 'melee') {
+    if (w.mode === 'melee' || w.mode === 'shield') {
       this.walkTo(q, c, dt, 0.5);
       if (w.sweep && d > 3.5) c.s = this.strafe * 0.55;
+      return;
+    }
+    // no use shooting at a shield: walk round it
+    if (g.shieldStops(q, [q.x - p.x, 0, q.z - p.z])) {
+      c.fire = false;
+      c.s = this.salt > 5 ? 1 : -1;
+      c.f = d > 4 ? 0.7 : 0.2;
       return;
     }
     this.mood(d, w, w.mode !== 'bow' && (p.reloadEnd || empty));
@@ -1145,6 +1260,8 @@ export class Brain {
       this.finishThrow(c, dt);
       return;
     }
+    if (this.wary(c, dt)) return;
+    if (this.sendOff(c)) return;
     // sounds and shadows
     let alert = null;
     if (this.lost && now - this.lost.t < 3.2) alert = this.lost;
@@ -1246,7 +1363,7 @@ export class Brain {
         } else if (C.defuser === p) {
           const safe = C.calm || !alert || now - (this.lost?.t ?? -9) > 1.3,
             left = r.end - now,
-            must = left < (p.kit ? 5 : 10) + 1.6;
+            must = left < g.defuseTime(p) + 1.6;
           goal = r;
           near = 1.4;
           if (dist(p, r) < 1.9 && g.canDefuse(p) && (safe || must || p.use)) use = true;
@@ -1299,6 +1416,8 @@ export class Brain {
         }
       }
     }
+    if (this.rig && !alert && this.putUp(c, dt)) return;
+    this.rig = null;
     if (p.use) use = use || (p.use.kind === 'defuse' && this.council.defuser === p) || (p.use.kind === 'plant' && !this.visible);
     if (use) {
       c.use = true;
@@ -1319,7 +1438,7 @@ export class Brain {
         let bd = 11;
         for (const o of g.items) {
           const d = dist(o, p);
-          if (W[o.it.id]?.slot === 1 && d < bd && Math.abs(o.y - p.y) < 2) {
+          if (W[o.it.id]?.slot === 1 && !W[o.it.id].people && d < bd && Math.abs(o.y - p.y) < 2) {
             bd = d;
             this.loot = o;
           }
@@ -1333,6 +1452,7 @@ export class Brain {
       }
     }
     const atGoal = goal ? this.walkTo(goal, c, dt, near) : true;
+    if (atGoal && post && look && !alert && now > this.rigT && (p.team === 'def' ? g.phase === 'live' : g.phase === 'planted')) this.planTrap(look);
     // soft steps when they are near and do not know you are
     if (
       quiet ||
@@ -1444,16 +1564,285 @@ export class Brain {
     if (this.scan && Math.hypot(this.scan.x - p.x, this.scan.z - p.z) > 0.8) this.face(this.scan.x, this.scan.y + 1.5, this.scan.z, dt, 0.62);
   }
 
+  // ------------------------------------------------------------ traps
+  // find a wall near by whose beam would cut the way from there to here
+  planTrap(from) {
+    const g = this.g,
+      p = this.p,
+      w = g.world;
+    this.rigT = g.time + 12 + g.rand() * 10;
+    if (!p.nades.includes('trap')) return;
+    const P = g.nav.path(from, p);
+    if (!P) return;
+    let best = null,
+      bs = 1e9;
+    for (let i = 0; i < 40; i++) {
+      const a = g.rand() * TAU,
+        f = 2 + g.rand() * 8,
+        n = g.nav.near(p.x + Math.sin(a) * f, p.y, p.z + Math.cos(a) * f);
+      if (!n || Math.abs(n.y - p.y) > 1.5) continue;
+      const y = n.y + 0.45 + g.rand() * 0.6;
+      for (const [dx, dz] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const h = w.ray(n.x, y, n.z, dx, 0, dz, 1.4);
+        if (!h || (h.nx !== -dx && h.nz !== -dz)) continue;
+        const t = h.t,
+          x = n.x + dx * t,
+          z = n.z + dz * t,
+          o = w.ray(x - dx * 0.05, y, z - dz * 0.05, -dx, 0, -dz, TRAP.beam),
+          len = o ? o.t : TRAP.beam;
+        if (len < 2) continue;
+        // where does their way cross it? The closer to the box, the harder it hits
+        for (let k = 1; k < P.length; k++) {
+          const A = P[k - 1],
+            B = P[k],
+            u = (q) => (q.x - x) * -dx + (q.z - z) * -dz,
+            v = (q) => (q.x - x) * dz - (q.z - z) * dx,
+            va = v(A),
+            vb = v(B);
+          if (va * vb > 0 || va === vb || Math.abs(A.y - n.y) > 0.6) continue;
+          const at = u(A) + ((u(B) - u(A)) * va) / (va - vb);
+          if (at < 0.3 || at > len - 0.2) continue;
+          const s = at + Math.abs(dist(n, p) - 6) * 0.5;
+          if (s < bs) {
+            bs = s;
+            best = { stand: { x: n.x, y: n.y, z: n.z }, x, y, z, t: g.time, n: p.nades.filter((q) => q === 'trap').length };
+          }
+          break;
+        }
+      }
+    }
+    this.rig = best;
+  }
+  // walk over and put it up. False when it is done, or not worth it any more
+  putUp(c, dt) {
+    const g = this.g,
+      p = this.p,
+      R = this.rig;
+    if (g.time - R.t > 10 || p.nades.filter((q) => q === 'trap').length < R.n) return false;
+    if (!this.walkTo(R.stand, c, dt, 0.4)) {
+      if (this.path) this.watch(dt);
+      return true;
+    }
+    p.nadeI = p.nades.indexOf('trap');
+    if (p.cur !== 4) g.select(p, 4);
+    const off = this.aim(...g.sight(p.x, g.eye(p), p.z, R.x, R.y, R.z), dt, 0.9);
+    if (off < 0.06 && g.time > p.next && !p.wasFire) c.fire = true;
+    return true;
+  }
+  // an enemy trap ahead: those who notice it step back and shoot it
+  wary(c, dt) {
+    const g = this.g,
+      p = this.p,
+      now = g.time;
+    if (!g.traps.length || p.use) {
+      this.snag = null;
+      return false;
+    }
+    const e = g.eye(p),
+      sees = (o) => g.world.clear(p.x, e, p.z, o.x + o.nx * 0.05, o.y, o.z + o.nz * 0.05);
+    if (!this.snag)
+      for (const o of g.traps) {
+        if (o.team === p.team || dist(o, p) > 14 || (o.seen ||= {})[p.id] !== undefined) continue;
+        if (Math.abs(wrap(Math.atan2(p.x - o.x, p.z - o.z) - p.yaw)) > 0.9 || !sees(o)) continue;
+        o.seen[p.id] = this.wit([0.6, 0.75, 0.85][g.skill]);
+        if (o.seen[p.id]) this.snag = { o, t: now, until: now + 4.5 };
+        break;
+      }
+    const S = this.snag;
+    if (!S) return false;
+    const o = S.o,
+      d = dist(p, o);
+    if (!g.traps.includes(o) || now > S.until || !sees(o)) {
+      this.snag = null;
+      return false;
+    }
+    let it = g.held(p),
+      w = it && W[it.id];
+    const gun = (q) => q && q.mag + q.res > 0 && !W[q.id].zoom && W[q.id].mode !== 'melee' && W[q.id].mode !== 'shield';
+    if (!w?.mag || w.zoom || !gun(it)) {
+      const s = gun(p.prim) ? 1 : gun(p.side) ? 2 : 0;
+      if (!s) {
+        this.snag = null;
+        return false;
+      }
+      g.select(p, s);
+      return true;
+    }
+    const fly = w.speed ? d / w.speed : 0,
+      [yaw, pitch] = g.sight(p.x, e, p.z, o.x, o.y + 0.5 * (w.grav || 0) * fly * fly, o.z),
+      off = this.aim(yaw - p.punchY, pitch - p.punchP, dt, 0.9);
+    // out of its blast first, if there is room
+    if (d < TRAP.r - 1.5 && now - S.t < 2) {
+      c.f = -1;
+      return true;
+    }
+    if (!it.mag) c.reload = true;
+    else if (now - S.t < this.sk.react) return true;
+    else if (w.mode === 'bow') c.fire = !(p.draw > 0.95 && off < 0.02);
+    else if (off < 0.02) c.fire = w.mode === 'auto' || !p.wasFire;
+    return true;
+  }
+  // ------------------------------------------------------------ drones
+  // an enemy drone in the air: those who notice it shoot it down
+  swat(c, dt, see) {
+    const g = this.g,
+      p = this.p,
+      now = g.time;
+    if (!g.drones.length || p.use) return false;
+    const e = g.eye(p),
+      sees = (o) => g.world.clear(p.x, e, p.z, o.x, o.y + 0.09, o.z);
+    if (!this.bug || !this.bug.o.on || !g.drones.includes(this.bug.o)) {
+      this.bug = null;
+      for (const o of g.drones) {
+        const d = dist(p, o);
+        if (!o.on || o.team === p.team || d > 24 || (o.seen ||= {})[p.id] > now) continue;
+        if ((d > 6 && Math.abs(wrap(Math.atan2(p.x - o.x, p.z - o.z) - p.yaw)) > 1.1) || !sees(o)) continue;
+        o.seen[p.id] = now + 1.5; // whoever overlooks it may see it a little later
+        if (this.wit(0.9)) {
+          this.bug = { o, t: now + this.sk.react * (0.8 + g.rand() * 0.5) };
+          break;
+        }
+      }
+    }
+    const B = this.bug;
+    if (!B || !sees(B.o)) return false;
+    const o = B.o,
+      d = Math.max(0.5, Math.hypot(o.x - p.x, o.z - p.z));
+    if (see && d > 8) return false; // someone with a gun is worse
+    const gun = (q) => q && q.mag > 0 && !W[q.id].zoom && !['melee', 'shield'].includes(W[q.id].mode) && !W[q.id].falls;
+    if (p.cur > 2 || !gun(g.held(p))) {
+      const s = gun(p.prim) ? 1 : gun(p.side) ? 2 : 0;
+      if (!s) return false;
+      g.select(p, s);
+      return true;
+    }
+    const w = W[g.held(p).id],
+      fly = w.speed ? d / w.speed : 0,
+      wob = this.sk.err * 0.55,
+      [yaw, pitch] = g.sight(p.x, e, p.z, o.x + o.vx * fly, o.y + 0.09 + o.vy * fly + 0.5 * (w.grav || 0) * fly * fly, o.z + o.vz * fly),
+      off = this.aim(
+        yaw + Math.sin(this.w * 3.7 + this.salt) * wob - p.punchY * this.sk.comp,
+        pitch + Math.sin(this.w * 4.9 + this.salt * 2) * wob * 0.7 - p.punchP * this.sk.comp,
+        dt,
+        1,
+      );
+    c.f = d < 9 ? -1 : 0;
+    c.s = Math.sin(now * 2 + this.salt) > 0 ? 0.7 : -0.7;
+    if (now < B.t) return true;
+    if (w.mode === 'bow') c.fire = !(p.draw > 0.8 && off < 0.05);
+    else if (off < 0.05 + (w.pellets ? 0.03 : 0)) c.fire = w.mode === 'auto' || !p.wasFire;
+    return true;
+  }
+  // in a quiet moment, with a foe reported far enough away: send the drone off
+  sendOff() {
+    const g = this.g,
+      p = this.p,
+      now = g.time,
+      S = this.sky;
+    if (S) {
+      if (now > S.t + 2.5 || !p.nades.includes('mayfly')) {
+        this.sky = null;
+        return false;
+      }
+      p.nadeI = p.nades.indexOf('mayfly');
+      if (p.cur !== 4) g.select(p, 4);
+      else if (now > p.next && !p.wasFire) p.cmd.fire = true;
+      return true;
+    }
+    if (now < this.skyT || !p.nades.includes('mayfly') || p.use || p.bomb || !p.ground || p.reloadEnd || g.canDefuse(p)) return false;
+    this.skyT = now + 1.5;
+    if (C_near(this) || now - this.painT < 4 || !this.wit()) return false;
+    const L = this.council.recent(6).filter((s) => dist(s, p) > 13 && dist(s, p) < 55);
+    if (!L.length || !g.launchSpot(p)) return false;
+    const s = pick(g.rand, L);
+    this.sky = { t: now, x: s.x, y: s.y, z: s.z, P: null, at: 0 };
+    return true;
+  }
+  // flying: along the way someone would walk there, and then straight at whoever it sees
+  pilot(c, dt) {
+    const g = this.g,
+      p = this.p,
+      d = p.fly,
+      now = g.time,
+      S = (this.sky ||= { t: now, x: d.x, y: d.y - 1.4, z: d.z, P: null, at: 0 }),
+      y = d.y + 0.09;
+    c.yaw = d.yaw;
+    c.pitch = d.pitch;
+    this.look(dt);
+    // someone is at the body: drop everything
+    if ((now - this.painT < 0.3 || (this.visible && dist(p, this.target) < 14)) && now > d.t0 + 0.5 && this.wit(0.12)) {
+      c.alt = true;
+      return;
+    }
+    let to = null,
+      near = 26;
+    for (const q of g.players) {
+      if (!q.alive || q.team === p.team) continue;
+      const l = Math.hypot(q.x - d.x, q.z - d.z);
+      if (l < near && g.world.clear(d.x, y, d.z, q.x, q.y + 1.3, q.z)) {
+        near = l;
+        to = { x: q.x + q.vx * 0.2, y: q.y + 0.9, z: q.z + q.vz * 0.2 };
+        Object.assign(S, { x: q.x, y: q.y, z: q.z, P: null });
+      }
+    }
+    if (to && near < 1.6 && now > d.t0 + 0.5) c.fire = !p.wasFire;
+    if (!to) {
+      if (!S.P || (S.at >= S.P.length - 1 && now > S.again)) {
+        // there, and nobody home: on to the next one anybody has seen
+        const L = this.council.recent(9);
+        if (S.P && L.length)
+          Object.assign(
+            S,
+            pick(
+              g.rand,
+              L.map(({ x, y, z }) => ({ x, y, z })),
+            ),
+          );
+        const from = g.nav.near(d.x, Math.max(0, d.y - 1.5), d.z);
+        S.P = (from && g.nav.path(from, S)) || [];
+        S.at = 0;
+        S.again = now + 1;
+      }
+      const P = S.P,
+        open = (n) => {
+          const h = Math.min(n.y + 1.5, MAYFLY.top),
+            l = Math.hypot(n.x - d.x, n.z - d.z) || 1,
+            a = ((n.z - d.z) / l) * 0.3,
+            b = (-(n.x - d.x) / l) * 0.3;
+          return g.world.clear(d.x + a, y, d.z + b, n.x + a, h, n.z + b) && g.world.clear(d.x - a, y, d.z - b, n.x - a, h, n.z - b);
+        };
+      while (S.at < P.length - 1 && open(P[S.at + 1])) S.at++;
+      const n = P[S.at];
+      if (!n) return;
+      to = { x: n.x, y: Math.min(n.y + 1.5, MAYFLY.top), z: n.z };
+    }
+    const dx = to.x - d.x,
+      dz = to.z - d.z,
+      l = Math.hypot(dx, dz),
+      yaw = wrap(Math.atan2(-dx, -dz) - d.yaw),
+      m = dt * (2 + g.skill),
+      up = Math.atan2(to.y - y, Math.max(0.6, l)) - d.pitch;
+    c.yaw = d.yaw + Math.max(-m, Math.min(m, yaw));
+    c.pitch = d.pitch + Math.max(-m, Math.min(m, up));
+    c.f = Math.abs(yaw) > 0.5 ? 0 : 1;
+    c.walk = near > 25 && l < 5;
+  }
   // ------------------------------------------------------------ grenades
   tryLob(pts, chance, flush = false) {
     const g = this.g,
       p = this.p,
       now = g.time;
-    if (!p.nades.length || now < this.potT || this.throwing || p.use) return false;
+    const pots = p.nades.filter((k) => W[k].mode === 'grenade');
+    if (!pots.length || now < this.potT || this.throwing || p.use) return false;
     this.potT = now + 1;
-    const L0 = flush && p.nades.some((k) => k !== 'fog' && k !== 'slowfield') ? p.nades.filter((k) => k !== 'fog' && k !== 'slowfield') : p.nades,
+    const L0 = flush && pots.some((k) => !SOFT.includes(k)) ? pots.filter((k) => !SOFT.includes(k)) : pots,
       id = pick(g.rand, L0),
-      min = id === 'fog' || id === 'slowfield' ? 5 : id === 'vortex' ? 9 : 8;
+      min = SOFT.includes(id) ? 5 : id === 'vortex' ? 9 : 8;
     const inReach = pts.filter((t) => {
       const d = Math.hypot(t[0] - p.x, t[1] - p.z);
       return d > min && d < 25;

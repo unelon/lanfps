@@ -10,6 +10,7 @@ import { spawns, sites, useMap, buildMap, MAPS, GW, GH } from './sim/map.js';
 import { Stage } from './render/stage.js';
 import { buildScenery } from './render/scenery.js';
 import { Body, COLOR } from './render/people.js';
+import { Mounts } from './render/mounts.js';
 import { Hands } from './render/hands.js';
 import { Effects, setParticles } from './render/effects.js';
 import { makeIcons } from './render/icons.js';
@@ -45,6 +46,7 @@ function setMap(id) {
   scenery?.dispose();
   scenery = buildScenery(world, stage.scene);
   scenery.id = id;
+  stage.weather();
 }
 setMap(opt.map in MAPS ? opt.map : Object.keys(MAPS)[0]);
 makeIcons();
@@ -56,6 +58,7 @@ const hud = new Hud(ui),
   fx = new Effects(stage),
   hands = new Hands(stage.hands),
   wild = new Wild(stage, fx, hud, snd);
+const mounts = new Mounts(stage.scene);
 let g = null,
   me = null,
   fallen = null,
@@ -85,9 +88,16 @@ const keep = () => {
   if (it && ['grenade', 'throw'].includes(W[it.id].mode)) calm = true;
 };
 const locked = () => document.pointerLockElement === canvas; // raw mouse movement, always: the computer's own mouse acceleration only where the browser has nothing else. Too soon after Esc the browser says no, so ask again.
-let rawMouse = true;
+// Firefox lets go of the mouse when Esc comes up, not when it goes down: taken while the key is still down, it is lost again at once and the pause menu comes straight back. So wait for the key.
+let rawMouse = true,
+  escDown = false,
+  lockLater = false;
 const lock = async (n = 0) => {
   if (ads.open) return;
+  if (escDown) {
+    lockLater = true;
+    return;
+  }
   try {
     await canvas.requestPointerLock(rawMouse ? { unadjustedMovement: true } : undefined);
   } catch (e) {
@@ -95,6 +105,7 @@ const lock = async (n = 0) => {
       rawMouse = false;
       return lock(n);
     }
+    if (n === 2 && !locked() && mode === 'play' && !busyHands()) hud.banner('Click to play', 'The browser wants a click before it hides the mouse', 2.5);
     if (n < 6)
       setTimeout(() => {
         if (!locked() && mode === 'play' && !busyHands()) lock(n + 1);
@@ -121,6 +132,7 @@ function down(a) {
   switch (a) {
     case 'jump':
       jumpBuf = 0.09;
+      key.jump = true; // held, it lifts a drone
       if (opt.tduck) key.duck = false;
       break;
     case 'use':
@@ -165,17 +177,19 @@ function down(a) {
 function up(a) {
   if (!a) return;
   if (held[a] && !(a === 'duck' && opt.tduck) && !(a === 'walk' && opt.twalk)) key[a] = false;
+  if (a === 'jump') key.jump = false;
   if (a === 'fire') fire = false;
   if (a === 'alt') alt = false;
   if (a === 'score') hud.board(false);
 }
 function turn(d) {
   if (!me?.alive || hud.shopOpen) return;
-  const L = [1, 2, 3, 4, 5].filter((s) => g.has(me, s)),
+  const L = [1, 2, 3, 4, 5, 6].filter((s) => g.has(me, s)),
     i = L.indexOf(me.cur);
   g.select(me, L[(i + d + L.length) % L.length]);
 }
 addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') escDown = true;
   if (ads.open) {
     if (e.code !== 'F12' && !e.metaKey) e.preventDefault();
     return;
@@ -209,7 +223,12 @@ addEventListener('keydown', (e) => {
   else down(actionOf(e.code));
 });
 addEventListener('keyup', (e) => {
-  if (e.code === 'Escape' && regrab) regrab();
+  if (e.code === 'Escape') {
+    const go = lockLater;
+    escDown = lockLater = false;
+    if (regrab) regrab();
+    else if (go && !locked() && mode === 'play' && !busyHands()) lock();
+  }
   up(actionOf(e.code));
 });
 addEventListener('mousemove', (e) => {
@@ -254,6 +273,7 @@ addEventListener(
 let regrab = null,
   calmUntil = 0;
 document.addEventListener('pointerlockchange', () => {
+  escDown = false; // the browser may keep the keyup to itself
   if (locked() || mode !== 'play' || busyHands()) return;
   if (performance.now() < calmUntil) {
     setTimeout(() => {
@@ -269,7 +289,6 @@ const still = () => {
   fire = alt = false;
   hud.board(false);
 };
-addEventListener('blur', still);
 const ads = new Ads(ui, snd, {
   open() {
     still();
@@ -279,12 +298,17 @@ const ads = new Ads(ui, snd, {
     if (mode === 'play' && !busyHands()) lock();
   },
 });
+addEventListener('blur', () => {
+  still();
+  escDown = lockLater = false; // its keyup goes elsewhere
+});
 addEventListener('beforeunload', (e) => {
   if (mode === 'play' || mode === 'pause') e.preventDefault();
 });
 // a blow to the ground that you feel, less the farther off it lands
 const jolt = (e, k, f = 0.3) => {
-  if (view) shake = Math.min(0.13, shake + k / (1 + Math.hypot(e.x - view.x, e.z - view.z) * f));
+  const o = view?.fly || view;
+  if (o) shake = Math.min(0.13, shake + k / (1 + Math.hypot(e.x - o.x, e.z - o.z) * f));
 };
 function shop(on, esc) {
   if (on && !g.canBuy(me)) {
@@ -336,7 +360,7 @@ const body = sheet.querySelector('.body'),
   setBox = document.createElement('div'),
   panel = new Settings(setBox, apply, snd);
 const how = () =>
-  `<div class="how"><section><h3>The bomb</h3><p><b class="atk">Attackers</b> plant the bomb at A or B and guard it for ${RULES.fuse} seconds. <b class="def">Defenders</b> stop them, or defuse it. A team also wins when every enemy is dead. After ${RULES.half} rounds the teams change sides.</p><h3>Together on WiFi</h3><p>Choose Play on WiFi in the menu, then create a server or join one. ${kb('team')} changes team. The host opens the host menu with ${kb('term')} to start the match, change the map, add bots and kick players.</p><h3>Money</h3><p>Kills, rounds and bombs pay money. Spend it in the shop ${kb('buy')} while you stand at your own spawn. Die, and you lose what you carried.</p><h3>Fighting</h3><p>Stand still to aim well. Heads take four times the damage. Hold ${kb('fire')} to draw a bow. Grenades fly when you let go.</p><h3>When you die</h3><p>${kb('fire')} shows the next teammate. ${kb('use')} takes over a bot for the rest of the round.</p><h3>On the Face Planet</h3><p>Run from the red circles: a beer can or a sausage lands there. Old ladies on jumping balls scream before they leap, and you explode if one hits you, so step aside. Catch toilet paper for an extra life. You can carry two.</p><h3>Adverts</h3><p>Every two minutes you may get one. The match goes on behind it, so put the face back together fast to be rid of it.</p></section><section>${ACTIONS.map(([t, L]) => `<h3>${t}</h3>${L.map(([id, l]) => `<div class="hk"><span>${l}</span>${kb(id)}</div>`).join('')}`).join('')}</section></div>`;
+  `<div class="how"><section><h3>The bomb</h3><p><b class="atk">Attackers</b> plant the bomb at A or B and guard it for ${RULES.fuse} seconds. <b class="def">Defenders</b> stop them, or defuse it. A team also wins when every enemy is dead. After ${RULES.half} rounds the teams change sides.</p><h3>Together on WiFi</h3><p>Choose Play on WiFi in the menu, then create a server or join one. ${kb('team')} changes team. The host opens the host menu with ${kb('term')} to start the match, change the map, add bots and kick players.</p><h3>Money</h3><p>Kills, rounds and bombs pay money. Spend it in the shop ${kb('buy')} while you stand at your own spawn. Die, and you lose what you carried.</p><h3>Fighting</h3><p>Stand still to aim well. Heads take four times the damage. Hold ${kb('fire')} to draw a bow. Grenades fly when you let go.</p><h3>The Mayfly</h3><p>Click to send the drone off. It flies where you look: ${kb('f')} forward, ${kb('jump')} up, ${kb('duck')} down, ${kb('walk')} slowly. It explodes when it crashes or when you press ${kb('fire')}. ${kb('alt')} lets go of it. Your body stays where it is, so find a safe place first.</p><h3>Mounts</h3><p>${RULES.mountAt} seconds into a round a mount appears at the mark on the ground in each spawn, in a new place every round. ${kb('use')} gets on and off. With a saddle from the shop it is ${Math.round((RULES.mountSpeed - 1) * 100)}% faster. Without one it is ${Math.round((RULES.mountBare - 1) * 100)}% faster and stops to relieve itself every ${RULES.mountEvery} seconds. It gives ${RULES.mountGuard} extra shield while you ride, or ${RULES.mountArmour} with horse armour. Get off to plant or defuse. Anyone can take a free mount, and it dies with its rider.</p><h3>On the Face Planet</h3><p>Run from the red circles: a beer can or a sausage lands there. Old ladies on jumping balls scream before they leap, and you explode if one hits you, so step aside. Catch toilet paper for an extra life. You can carry two.</p><h3>Adverts</h3><p>Every two minutes you may get one. The match goes on behind it, so put the face back together fast to be rid of it.</p><h3>When you die</h3><p>${kb('fire')} shows the next teammate. ${kb('use')} takes over a bot for the rest of the round.</p></section><section>${ACTIONS.map(([t, L]) => `<h3>${t}</h3>${L.map(([id, l]) => `<div class="hk"><span>${l}</span>${kb(id)}</div>`).join('')}`).join('')}</section></div>`;
 function openSheet(k) {
   snd.page();
   sheet.querySelector('h2').textContent = { set: 'Settings', how: 'How to play', net: 'Play on WiFi' }[k];
@@ -691,8 +715,9 @@ function control(p) {
   me = view = p;
   fallen = null;
   hud.me = me;
-  look.yaw = me.yaw;
-  look.pitch = me.pitch;
+  aloft = me.fly;
+  look.yaw = (aloft || me).yaw;
+  look.pitch = (aloft || me).pitch;
   fire = alt = false;
   stepOff = 0;
   hurtFx = 0;
@@ -703,12 +728,14 @@ const surf = (p) => {
   const b = world.overlap(p.x - 0.1, p.y - 0.3, p.z - 0.1, p.x + 0.1, p.y + 0.02, p.z + 0.1);
   return b ? b.m : 'floor';
 };
+// a pair shoots from the hand whose turn it is
+const spot = (w) => new THREE.Vector3(...(w.muzzles?.[w.hand] || w.muzzle)).applyMatrix4((w.sides?.[w.hand] || w.group).matrixWorld);
 const muzzle = (p) => {
   const b = bodyOf(p);
   if (p === view && mode === 'play') {
     const w = hands.current;
     if (w) {
-      const m = new THREE.Vector3(...w.muzzle).applyMatrix4(w.group.matrixWorld),
+      const m = spot(w),
         k = Math.tan((cam.fov * Math.PI) / 360) / Math.tan((stage.handCam.fov * Math.PI) / 360);
       m.x *= k;
       m.y *= k;
@@ -716,7 +743,7 @@ const muzzle = (p) => {
     }
   }
   const w = b?.cur;
-  return w ? new THREE.Vector3(...w.muzzle).applyMatrix4(w.group.matrixWorld).toArray() : [p.x, p.y + 1.4, p.z];
+  return w ? spot(w).toArray() : [p.x, p.y + 1.4, p.z];
 };
 
 // ------------------------------------------------------------ seeing it again
@@ -825,7 +852,22 @@ function happen(e, again = false) {
       if (live) wake();
       break;
     case 'take':
-      if (e.h === g.home) control(p);
+      if (e.h === g.home) {
+        control(p);
+        if (e.mind) hud.banner(`You control ${p.name}`, 'Their own team can be hurt now', 2.6, p.team);
+      } else if (e.mind && live && p === me) hud.banner(`${e.h.name} controls you`, 'Wait until it is over', 2.6, e.h.team);
+      break;
+    case 'freed':
+      if (!live) break;
+      if (e.h === g.home) {
+        control(p);
+        hud.banner('Back in your own body', '', 1.6, p.team);
+      } else if (e.q === me) {
+        look.yaw = me.yaw;
+        look.pitch = me.pitch;
+        fire = alt = false;
+        hud.banner('You are yourself again', '', 1.6, me.team);
+      }
       break;
     case 'spawn':
       bodyOf(p)?.clean();
@@ -833,6 +875,15 @@ function happen(e, again = false) {
         wake();
         if (g.phase === 'freeze') intro();
       }
+      break;
+    case 'mounts':
+      if (live && me.alive) hud.banner('Your mount is ready', 'It stands at your own spawn', 2.2, me.team);
+      if (live) snd.play('mount');
+      break;
+    case 'ride':
+    case 'unride':
+    case 'relieve':
+      snd.play(e.type, at);
       break;
     case 'say':
       if (live) {
@@ -843,8 +894,9 @@ function happen(e, again = false) {
 
     // ---- shooting
     case 'shot':
+      if (e.hand !== undefined) for (const w of [own && hands.current, bodyOf(p)?.cur]) if (w?.sides) w.hand = e.hand;
       if (own) {
-        hands.shot(e.w);
+        hands.shot(e.w, e.hand, (tv ? tv.g : g).time);
         bump(e.w.rocket ? 0.03 : e.w.pellets || e.w.wave || e.w.beam ? 0.02 : 0.004, 0.03);
       }
       if (!e.w.beam && !e.w.zap && e.w.mode !== 'throw') fx.flash(muzzle(p));
@@ -874,6 +926,26 @@ function happen(e, again = false) {
       fx.burst(e);
       snd.play(`burst.${e.w.as || e.w.id}`, e);
       jolt(e, 0.022, 0.35);
+      break;
+    case 'clang':
+      fx.clang(e);
+      snd.play('clang', e);
+      break;
+    case 'turret':
+      fx.zapped(e);
+      snd.play('shot.turretshot', e);
+      break;
+    case 'build':
+      snd.play(`build.${e.id}`, e);
+      break;
+    case 'wreck':
+      fx.wreck(e);
+      snd.play(`wreck.${e.id}`, e);
+      break;
+    case 'lightning':
+      fx.lightning(e);
+      snd.play('lightning', e, { far: 200 });
+      jolt(e, 0.09, 0.25);
       break;
     case 'dry':
       if (own) snd.play('dry');
@@ -926,6 +998,19 @@ function happen(e, again = false) {
         if (e.p && e.p !== e.q) hud.hitFrom(e.p.x, e.p.z);
       }
       if (live && p === me && !e.part && e.q !== me) hud.marker(false);
+      break;
+    case 'block':
+      fx.block(e);
+      snd.play('block', victim);
+      if (e.q === view) {
+        hands.blocked(e.n);
+        bump(e.n / 5000, 0.03);
+      }
+      break;
+    case 'tear':
+      fx.tear(e);
+      snd.play('tear', victim);
+      if (live && e.q === me) hud.banner('Your umbrella is torn', '', 1.4);
       break;
     case 'broke':
       snd.play('broke', victim);
@@ -988,6 +1073,31 @@ function happen(e, again = false) {
       fx.collapse(e);
       snd.play('burst.vortex', e);
       jolt(e, 0.11, 0.2);
+      break;
+    case 'trapSet':
+      snd.play('trap.set', e, { far: 14 });
+      break;
+    case 'trapOn':
+      snd.play('trap.on', e, { far: 18 });
+      break;
+    case 'trapBlow':
+      fx.trap(e);
+      snd.play('burst.trap', e);
+      jolt(e, 0.11, 0.2);
+      break;
+    case 'droneUp':
+      snd.play('drone.up', at, { far: 25 });
+      break;
+    case 'droneDown':
+      snd.play('drone.down', e, { far: 30 });
+      if (e.why === 'shot') fx.spark(e);
+      if (live && p === me && e.why !== 'let')
+        hud.banner(e.why === 'shot' ? 'Your Mayfly was shot down' : 'Your Mayfly ran out of power', 'It explodes where it lands', 1.8);
+      break;
+    case 'droneBlow':
+      fx.mayfly(e);
+      snd.play('burst.mayfly', e);
+      jolt(e, 0.1, 0.22);
       break;
     case 'absorbed':
       fx.absorbed(e);
@@ -1131,11 +1241,23 @@ function input(dt) {
   });
   calm = false;
   jumpBuf -= dt;
-  c.jump = jumpBuf > 0;
+  c.fly = !!me.fly;
+  c.jump = me.fly ? !!key.jump : jumpBuf > 0;
   if (!me.wasJump && me.ground === false && jumpBuf > 0) {
     /* waits for the ground */
   }
   return c;
+}
+// the drone you fly. When it is gone you look out of your own eyes again, the way you stood
+let aloft = null;
+function landed() {
+  const d = me?.fly || null;
+  if (aloft && !d && me) {
+    look.yaw = me.yaw;
+    look.pitch = me.pitch;
+    stepOff = 0;
+  }
+  aloft = d;
 }
 let frames = 0,
   counted = 0;
@@ -1172,6 +1294,12 @@ function drift() {
   cam.position.set(GW + Math.sin(a) * 42, 34, GH + Math.cos(a) * 42);
   cam.lookAt(GW, 0, GH);
 }
+// the camera of a drone: it leans into its turns
+function ride(d, yaw, pitch, j) {
+  const side = d.vx * Math.cos(yaw) - d.vz * Math.sin(yaw);
+  cam.position.set(d.x, d.y + 0.1, d.z);
+  cam.rotation.set(pitch + (Math.random() - 0.5) * j, yaw + (Math.random() - 0.5) * j, -side * 0.014);
+}
 function tick(dt, draw = true) {
   if (!g) return;
   clock += dt;
@@ -1188,6 +1316,7 @@ function tick(dt, draw = true) {
         else input(dt / n);
       }
       g.step(dt / n);
+      landed();
       if (view) rise += view.stepped || 0;
       if (jumpBuf > 0 && me?.vy > 5) jumpBuf = 0;
     }
@@ -1221,12 +1350,17 @@ function tick(dt, draw = true) {
     const v = tv.eyes,
       j = shake * opt.shake;
     if (v) {
-      hide = v.alive ? v : null;
+      // through the drone, and from where it was once it has exploded
+      const d = v.alive && v.fly;
+      if (d) tv.air = { ...d };
+      else if (tv.parts[tv.n].k.how !== 'mayfly') tv.air = null;
+      hide = v.alive && !tv.air ? v : null;
       const y = G.eye(v);
       tv.sy = tv.sy === undefined || Math.abs(tv.sy - y) > 1.2 || !v.ground ? y : tv.sy + (y - tv.sy) * Math.min(1, dt * 18);
       cam.position.set(v.x, v.alive ? tv.sy : v.y + 0.35, v.z);
       cam.rotation.set(v.pitch + v.punchP + (Math.random() - 0.5) * j, v.yaw + v.punchY + (Math.random() - 0.5) * j, v.alive ? 0 : 0.5);
       if (v.zoom && v.alive) fov = (W[G.held(v)?.id]?.zoom || [fov])[v.zoom - 1] ?? fov;
+      if (tv.air) ride(tv.air, tv.air.yaw, tv.air.pitch, j);
       const w = tv.was;
       look.dx = w ? Math.atan2(Math.sin(v.yaw - w[0]), Math.cos(v.yaw - w[0])) : 0;
       look.dy = w ? v.pitch - w[1] : 0;
@@ -1257,11 +1391,18 @@ function tick(dt, draw = true) {
         cam.position.y += g.slip.y;
         cam.position.z += g.slip.z;
       }
-      const yaw = v === me && a ? look.yaw : v.yaw,
-        pit = v === me && a ? look.pitch : v.pitch;
+      const mine = v === me && a && !g.puppet?.(v),
+        yaw = mine ? look.yaw : v.yaw,
+        pit = mine ? look.pitch : v.pitch;
       const j = shake * opt.shake;
       cam.rotation.set(pit + v.punchP + (Math.random() - 0.5) * j, yaw + v.punchY + (Math.random() - 0.5) * j, a ? 0 : 0.5);
       if (v.zoom) fov = (W[G.held(v)?.id]?.zoom || [fov])[v.zoom - 1] ?? fov;
+      const d = a && v.fly;
+      if (d) {
+        hide = null;
+        ride(d, v === me ? look.yaw : d.yaw, v === me ? look.pitch : d.pitch, j);
+        if (g.slip && v === g.me) cam.position.add(g.slip);
+      }
     }
   } else drift();
   if (window.game?.look3) {
@@ -1277,13 +1418,22 @@ function tick(dt, draw = true) {
   if (tv?.kind === 'death') hud.you(tv.of(tv.key.q), cam);
   for (const b of bodies) b.update(G, dt, b.p === hide && !!me);
   wild.update(G, dt, bodies);
-  stage.showHands = !!(me && view?.alive && !view.zoom && !window.game?.look3);
+  mounts.update(G, dt, me ? hide : null);
+  stage.showHands = !!(me && view?.alive && !view.zoom && !view.fly && !tv?.air && !window.game?.look3);
   if (stage.showHands) {
     hands.update(G, view, dt, tv || view === me ? look.dx : 0, tv || view === me ? look.dy : 0);
     hands.root.updateMatrixWorld(true);
   }
   look.dx = look.dy = 0;
-  fx.update(G, dt, me && (view || tv) ? cam.position : null);
+  fx.update(
+    G,
+    dt,
+    me && (view || tv) ? cam.position : null,
+    me && !window.game?.look3 ? view?.fly : null,
+    !tv && me?.alive && view === me && !me.fly && !g.puppet?.(me) ? me : null,
+  );
+  if (fx.hum) for (const d of G.drones) if (d.on) snd.play('drone.hum', d === view?.fly ? null : d, { far: 26, vol: 0.6 });
+  fx.plan(me?.alive && view === me && !tv && g.phase !== 'freeze' && g.held(me)?.id === 'trap' ? g.trapSpot(me) : null, me?.team);
   if (fx.beat) snd.play('beep', g.objective, { rate: 1 + fx.beat * 0.3 });
   const T = (tv ? tv.g : g).time;
   gas += ((view?.alive && T - view.poisonAt < 0.5 && view.poisonKind === 'poison' ? 1 : 0) - gas) * Math.min(1, dt * 5);

@@ -33,8 +33,15 @@ It prints the address the others open in their browser. One machine holds the ma
 ## What is in it
 
 - Rounds, sides, money, a shop, planting and defusing, overtime
-- 22 weapons and a bomb, covering bullets, bows, throwing, melee, rockets, beams, waves, homing shots and more
-- 7 grenades: flash, fire, gas, smoke, bouncing, slow field, vortex
+- 26 weapons and a bomb, covering bullets, bows, throwing, melee, rockets, beams, waves, homing shots and more
+- 8 grenades: flash, fire, gas, smoke, bouncing, slow field, vortex, and the Bigfart-nade that pushes everyone out
+- An umbrella in eight colours, held open in front of you as a shield until it tears
+- A beam trap for the walls, which goes off when an enemy crosses its beam
+- The Mayfly, a drone you fly yourself, which explodes when it crashes
+- A mount for each team, five seconds into the round: faster, with extra shield, and it dies with its rider. It is slow without a saddle from the shop, which also sells horse armour
+- Things to build and carry (key 6): beer crates to stack, and a turret for the defenders. Also a shield, and a kit that defuses in one second
+- Mind control: hit an enemy with the Rune-AI-mindcontrol-gun and steer them for ten seconds
+- Low gravity, a push forward when you hold back in the air, and lightning every 15 seconds on open ground
 - Bots with three levels, who buy, take routes, hold places and use grenades
 - Up to 16 people on a server, with a list of servers, team choice, a host menu and spectators
 - A replay of how you died, and of the best kill in the round
@@ -59,9 +66,13 @@ It prints the address the others open in their browser. One machine holds the ma
 
 **Weapons.** All numbers and texts are in `src/sim/weapons.js`. To add one, copy an entry that works in a similar way, give it a new name, and put it in `SHOP`. The bots choose what to buy in `src/sim/bots.js`.
 
+**Special things.** Crates, turrets, the shield, mind control, lightning and dollar bills have their rules in `src/sim/gadgets.js` and their looks in `src/render/gadgets.js`. The one sound made by code is in `src/beatbox.js`.
+
 **What weapons look like.** `makeWeapon(id)` in `src/render/weapons.js` returns `{ group, muzzle }`. Return your own model there, and it appears in the hand, on the ground and in the shop. The fruits and turds are in `src/render/fruit.js`, one entry each in `FRUIT`; a weapon without an entry gets a plain shape.
 
-**Players.** `Body` in `src/render/people.js`. Keep the head where `headOf` in `src/sim/game.js` puts it, because that is where headshots count.
+**Players.** `Body` in `src/render/people.js`. Keep the head where `headOf` in `src/sim/game.js` puts it, because that is where headshots count. An open umbrella stops shots where `canopyOf` puts it.
+
+**Mounts.** `makeMount` in `src/render/mounts.js`. When they come, how fast they are and how much shield they give is in `RULES`. They appear at a random free place in the team's `buyZones`, and `makeMark` draws the mark on the ground.
 
 **Your own hands.** `src/render/hands.js`.
 

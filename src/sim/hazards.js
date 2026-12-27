@@ -3,6 +3,7 @@
 //
 // Everything here is written as a path through time (from where, to where, from when, until when), and is never changed once it is
 // made, only replaced. So a server only sends something when it begins, every screen moves it by itself, and a replay can show it again.
+import { W } from './weapons.js';
 import { MID, line, along, clear, carry, toSpeed, sight } from './ball.js';
 
 export const FALL = 4.6, // metres a second for a roll of paper
@@ -309,8 +310,7 @@ export class Hazards {
       if (g.time < p.again) continue;
       p.again = 0;
       if (p.body) g.release(p.body);
-      const { prim, side, nades, kit } = p.kept;
-      Object.assign(p, { prim, side, nades, kit });
+      Object.assign(p, p.kept);
       const hurt = p.killsRound;
       g.enter(p);
       p.killsRound = hurt;
@@ -323,7 +323,7 @@ export class Hazards {
 export function setup(g) {
   const hazards = (g.hazards = new Hazards(g)),
     base = {};
-  for (const k of ['stepObjective', 'separate', 'fire', 'stepShot', 'zap', 'kill', 'alive']) base[k] = g[k];
+  for (const k of ['stepObjective', 'separate', 'fire', 'stepShot', 'stepTurrets', 'zap', 'kill', 'alive']) base[k] = g[k];
 
   // straight lines over round ground
   if (!g.world.round) {
@@ -350,8 +350,22 @@ export function setup(g) {
     base.stepShot.call(this, s, dt);
     if (!s.dead) [s.vx, s.vy, s.vz] = carry((x + s.x) / 2, (y + s.y) / 2, (z + s.z) / 2, s.x, s.y, s.z, [s.vx, s.vy, s.vz]);
   };
-  // where a straight line first meets a wall or a foe, after `from` metres
-  const trace = function (p, at, from, max, skip, gone, fat) {
+  // a turret aims over the curve too
+  g.stepTurrets = function () {
+    const n = this.shots.length;
+    base.stepTurrets.call(this);
+    for (let i = n; i < this.shots.length; i++) {
+      const s = this.shots[i],
+        q = this.turrets.find((t) => t.x === s.x && t.z === s.z)?.foe;
+      if (!q) continue;
+      const [yaw, pitch] = sight(s.x, s.y, s.z, q.x, q.y + q.h * 0.62, q.z),
+        v = W.turretshot.speed,
+        f = Math.cos(pitch) * v;
+      [s.vx, s.vy, s.vz] = toSpeed(s.x, s.y, s.z, [-Math.sin(yaw) * f, Math.sin(pitch) * v, -Math.cos(yaw) * f]);
+    }
+  };
+  // where a straight line first meets a wall or a foe, after `from` metres. prick: traps and drones on the way are hit too
+  const trace = function (p, at, from, max, skip, gone, fat, prick) {
     return along(at, from, max, (o, d, l, t, k) => {
       const h = this.world.ray(...o, ...d, l, false, skip),
         wall = h && { t: h.t, b: h.box, nx: h.nx, ny: h.ny, nz: h.nz },
@@ -360,6 +374,7 @@ export function setup(g) {
       const hit = this.firstPlayer(p, ...o, d, wall ? wall.t : l, fat);
       if (gone) this.players = was;
       const e = hit || wall;
+      if (prick) this.prick(p, ...o, d, e ? e.t : l);
       return e && { hit, wall: hit ? null : wall, d, t: t + e.t * k, x: o[0] + d[0] * e.t, y: o[1] + d[1] * e.t, z: o[2] + d[2] * e.t };
     });
   };
@@ -375,13 +390,13 @@ export function setup(g) {
       from = 0,
       skip = null;
     for (let i = 0; i < 3; i++) {
-      const e = trace.call(this, p, at, from, 120, skip, null, 0);
+      const e = trace.call(this, p, at, from, 120, skip, null, 0, true);
       if (i === 0) this.emit('tracer', { p, w, x, y, z, ...chord(x, y, z, e ? [e.x, e.y, e.z] : at(120)) });
       if (!e) return;
       if (e.hit) return this.wound(p, e.hit.q, w, e.t, e.hit.part, dmg, e.x, e.y, e.z, e.d);
       const b = e.wall;
       this.emit('impact', { x: e.x, y: e.y, z: e.z, nx: b.nx, ny: b.ny, nz: b.nz, m: b.b.m, w });
-      this.batter?.(b.b, dmg, p);
+      this.batter(b.b, dmg, p);
       if (b.b.k !== 'wood') return;
       from = e.t + 0.01;
       dmg *= 0.5;
@@ -395,10 +410,10 @@ export function setup(g) {
       skip = null,
       end = at(130);
     for (let i = 0; i < 9; i++) {
-      const e = trace.call(this, p, at, from, 130, skip, gone, 0.03);
+      const e = trace.call(this, p, at, from, 130, skip, gone, 0.03, true);
       if (!e) break;
       if (e.hit) {
-        const stop = this.guards?.(e.hit.q, e.d);
+        const stop = e.hit.part === 'shield' || this.shieldStops(e.hit.q, e.d);
         gone.add(e.hit.q);
         this.wound(p, e.hit.q, w, e.t, e.hit.part, dmg, e.x, e.y, e.z, e.d);
         if (stop) {
@@ -411,7 +426,7 @@ export function setup(g) {
       }
       const b = e.wall;
       this.emit('impact', { x: e.x, y: e.y, z: e.z, nx: b.nx, ny: b.ny, nz: b.nz, m: b.b.m, w, d: e.d });
-      this.batter?.(b.b, dmg, p);
+      this.batter(b.b, dmg, p);
       if (b.b.k !== 'wood' || skip) {
         end = [e.x, e.y, e.z];
         break;
@@ -421,6 +436,19 @@ export function setup(g) {
       from = e.t + 0.01;
     }
     this.emit('beam', { p, w, x, y, z, ...chord(x, y, z, end), pow });
+  };
+  g.rail = function (p, w, x, y, z, d) {
+    const at = line(x, y, z, d),
+      e = trace.call(this, p, at, 0, 130, null, null, 0.05);
+    this.emit('beam', { p, w, x, y, z, ...chord(x, y, z, e ? [e.x, e.y, e.z] : at(130)), pow: 1 });
+    if (!e) return;
+    const { x: X, y: Y, z: Z } = e;
+    if (e.wall) {
+      const b = e.wall;
+      this.emit('impact', { x: X, y: Y, z: Z, nx: b.nx, ny: b.ny, nz: b.nz, m: b.b.m, w, d: e.d });
+      this.batter(b.b, 40, p);
+    } else if (this.shieldStops(e.hit.q, e.d)) this.emit('clang', { q: e.hit.q, x: X, y: Y, z: Z });
+    else this.charm(p, e.hit.q, w.mind);
   };
   g.zap = function (p, w, x, y, z, d) {
     const at = line(x, y, z, d),
@@ -489,7 +517,8 @@ export function setup(g) {
     if (saved) {
       q.lives--;
       q.again = this.time + BACK;
-      q.kept = { prim: q.prim, side: q.side, nades: q.nades, kit: q.kit };
+      q.kept = { prim: q.prim, side: q.side, nades: q.nades, kit: q.kit, fast: q.fast };
+      q.fast = false;
       q.prim = null;
       q.side = { id: 'pistol', mag: 0, res: 0 };
     }

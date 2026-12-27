@@ -8,6 +8,7 @@ const MIX = ['x', 'y', 'z', 'pitch', 'vx', 'vy', 'vz', 'h', 'crouch', 'punchP', 
   SET = [
     'hp',
     'armor',
+    'guard',
     'zoom',
     'shotAt',
     'reloadStart',
@@ -23,8 +24,11 @@ const MIX = ['x', 'y', 'z', 'pitch', 'vx', 'vy', 'vz', 'h', 'crouch', 'punchP', 
     'heat',
     'cur',
     'nadeI',
+    'crates',
+    'turrets',
+    'buildI',
   ],
-  YES = ['alive', 'ground', 'helm', 'heavy', 'bomb', 'kit'];
+  YES = ['alive', 'ground', 'helm', 'heavy', 'bomb', 'kit', 'saddle', 'barding', 'fast'];
 const M = MIX.length,
   S = SET.length,
   Y = YES.length,
@@ -37,9 +41,14 @@ const HEARD = new Set([
   'impact',
   'flesh',
   'broke',
+  'block',
+  'tear',
   'step',
   'land',
   'jump',
+  'ride',
+  'unride',
+  'relieve',
   'reload',
   'dry',
   'deploy',
@@ -58,6 +67,17 @@ const HEARD = new Set([
   'collapse',
   'absorbed',
   'orbBurst',
+  'trapSet',
+  'trapOn',
+  'trapBlow',
+  'droneUp',
+  'droneDown',
+  'droneBlow',
+  'clang',
+  'turret',
+  'build',
+  'wreck',
+  'lightning',
   'kill',
 ]);
 for (const k of ['dive', 'crash', 'yell', 'kaboom', 'paper']) HEARD.add(k); // see sim/hazards.js
@@ -69,8 +89,8 @@ const gun = (o) => (o ? { id: o.id, mag: o.mag, res: o.res } : null),
     return a + d * k;
   };
 const ray = (p) => [-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch)];
-const GRENADE = { fire: 1, burn: 1, poison: 1, bouncer: 1, vortex: 1, slowfield: 1, blind: 1, fog: 1 },
-  BLAST = { fire: 1, bouncer: 1, vortex: 1, launcher: 1, cluster: 1, bomblet: 1, plasma: 1, hammer: 1 };
+const GRENADE = { fire: 1, burn: 1, poison: 1, bouncer: 1, vortex: 1, slowfield: 1, blind: 1, fog: 1, trap: 1, mayfly: 1 },
+  BLAST = { fire: 1, bouncer: 1, vortex: 1, launcher: 1, cluster: 1, bomblet: 1, plasma: 1, lasse: 1, hammer: 1, trap: 1, mayfly: 1 };
 
 export class Tape {
   constructor() {
@@ -109,6 +129,7 @@ export class Tape {
         jolt: p.jolt,
         fall: p.fall,
         poisonKind: p.poisonKind,
+        mount: p.mount,
       };
     }
     L.push({
@@ -119,7 +140,13 @@ export class Tape {
       shots: g.shots.map((s) => ({ id: s.id, w: s.w, by: s.by, x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, dist: s.dist, t: s.t })),
       thrown: g.thrown.map((s) => ({ fid: s.fid, id: s.id, by: s.by, x: s.x, y: s.y, z: s.z, fuse: s.fuse })),
       clouds: g.clouds.slice(),
+      traps: g.traps.slice(),
+      drones: g.drones.map((d) => ({ ...d })),
       items: g.items.slice(),
+      mounts: g.mounts.slice(),
+      droppings: g.droppings.slice(),
+      crates: g.crates,
+      turrets: g.turrets,
       objective: g.objective,
       hz: g.hz,
     });
@@ -176,7 +203,7 @@ export class Tape {
     k.blast = !!BLAST[k.how];
     k.head = k.part === 'head';
     k.blind = p.blindUntil > k.t + 0.3;
-    k.raw = k.how === 'sniper' && !p.zoom && !this.zoomed(p, Math.min(k.t, p.shotAt) - 0.015);
+    k.raw = (k.how === 'sniper' || k.how === 'snipers') && !p.zoom && !this.zoomed(p, Math.min(k.t, p.shotAt) - 0.015);
     k.near = k.how === 'knife' || k.how === 'baton';
     k.axe = k.how === 'javelin';
     const bomb = q.bomb || g.objective?.defuser === q || (g.objective?.by === q && g.phase !== 'planted');
@@ -209,7 +236,7 @@ export class Tape {
   }
   zoomed(p, t) {
     const a = this.at(p, t - 0.03);
-    return a ? a.n[a.k + M + 2] > 0 : false;
+    return a ? a.n[a.k + M + SET.indexOf('zoom')] > 0 : false;
   }
   // degrees the aim swung in the third of a second before the shot
   flick(p, t) {
@@ -306,6 +333,7 @@ export class Show {
     for (const f of this.F) for (const p of f.who) if (!this.dolls.has(p)) doll(p);
     G.shots = [];
     G.thrown = [];
+    G.drones = [];
     G.emit = () => {};
     this.part(0);
   }
@@ -318,6 +346,7 @@ export class Show {
     while (this.e < this.E.length && this.E[this.e].t <= q.a) this.e++;
     this.seek();
     this.look(q.k);
+    this.air = null;
     this.sy = undefined;
     this.cutAt = this.age;
     return true;
@@ -335,6 +364,11 @@ export class Show {
       a = spot(k.p),
       b = spot(k.q);
     this.eyes = null;
+    // a drone that was flown into someone is seen from its own camera
+    if (k.how === 'mayfly' && this.F.some((o) => o.t > k.t - 0.12 && o.t <= k.t + 0.01 && o.drones.some((d) => d.on && d.by === k.p))) {
+      this.eyes = this.of(k.p);
+      return;
+    }
     if (!b) {
       this.eyes = this.of(k.p);
       return;
@@ -437,6 +471,7 @@ export class Show {
       p.jolt = o.jolt;
       p.fall = o.fall;
       p.poisonKind = o.poisonKind;
+      p.mount = o.mount;
       p.stepped = 0;
     });
     const glide = (L, R, id) =>
@@ -448,6 +483,13 @@ export class Show {
     G.thrown = glide(A.thrown, B.thrown, 'fid');
     G.clouds = A.clouds.filter((c) => c.t0 <= this.time + 0.02);
     G.items = A.items;
+    G.traps = A.traps;
+    G.drones = glide(A.drones, B.drones, 'id');
+    for (const p of G.players) p.fly = G.drones.find((d) => d.on && d.by === p.real) || null;
+    G.mounts = A.mounts;
+    G.droppings = A.droppings;
+    G.crates = A.crates;
+    G.turrets = A.turrets;
     G.hz = A.hz;
     const r = (G.objective = { ...A.objective });
     if (r.by) r.by = this.of(r.by);

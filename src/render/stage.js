@@ -1,9 +1,9 @@
 // The camera, the lights and the picture on screen. Also keeps the game keeping up with the screen.
 import * as THREE from 'three';
-import { sunDir, GW, GH } from '../sim/map.js';
+import { map, sunDir, GW, GH } from '../sim/map.js';
 import { pause } from './bend.js';
 
-const SKY = 0x9fb4c8;
+const SKY = 0x9fb4c8; // for maps that name no sky of their own
 
 export class Stage {
   constructor(canvas) {
@@ -27,9 +27,7 @@ export class Stage {
     this.hands.add(key);
 
     const sun = (this.sun = new THREE.DirectionalLight(0xfff2dd, 2.4));
-    const mid = [GW, 0, GH];
-    sun.position.set(mid[0] + sunDir[0] * 100, sunDir[1] * 100, mid[2] + sunDir[2] * 100);
-    sun.target.position.set(...mid);
+    this.weather();
     Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 10, far: 220 });
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.05;
@@ -60,6 +58,14 @@ export class Stage {
     addEventListener('resize', () => this.resize());
   }
 
+  // the sky and the sun of the map that is being played
+  weather() {
+    const sky = map.sky ?? SKY;
+    this.scene.background.set(sky);
+    this.scene.fog.color.set(sky);
+    this.sun.position.set(GW + sunDir[0] * 100, sunDir[1] * 100, GH + sunDir[2] * 100);
+    this.sun.target.position.set(GW, 0, GH);
+  }
   // how strongly a sheet covers the picture, 0 to 1
   sheet(k, v) {
     const s = this.sheets[k],

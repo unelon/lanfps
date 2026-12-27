@@ -5,7 +5,32 @@ import { buildPlanet } from './planet.js';
 import { faceWalls } from './walls.js';
 
 // the material names used in src/sim/maps
-export const MATERIALS = { floor: 0x8f959c, floor2: 0xa39a86, wall: 0xc3c7cc, block: 0x7f9aa8, stairs: 0xb0a48c, crate: 0xb98d57 };
+// A material is a colour, or [colour, the name of a picture in PICTURES]. The plain grid is used when no picture is named.
+export const MATERIALS = {
+  floor: 0x8f959c,
+  floor2: 0xa39a86,
+  wall: 0xc3c7cc,
+  block: 0x7f9aa8,
+  stairs: 0xb0a48c,
+  crate: 0xb98d57,
+  // Qanat
+  sand: [0xd9b27c, 'sand'],
+  paving: [0xc9ab82, 'slabs'],
+  clay: [0xc98a5a, 'plaster'],
+  plaster: [0xe9d6b4, 'plaster'],
+  brick: [0xb87850, 'bricks'],
+  indigo: [0x7d93b5, 'plaster'],
+  salt: [0xf3eee4, 'slabs'],
+  wood: [0x9c6b3f, 'planks'],
+  bark: [0x7a5a3c, 'planks'],
+  leaf: [0x5f8a3e, 'plain'],
+  cloth: [0xc4472f, 'stripes'],
+  cloth2: [0x2f7f86, 'stripes'],
+  water: [0x2f6f80, 'plain'],
+  dye1: [0x2b4fa0, 'plain'],
+  dye2: [0xb8302f, 'plain'],
+  dye3: [0xe0a62a, 'plain'],
+};
 const TILE = 2; // metres that one picture covers
 
 // a square with a thin line around it, so you can judge distance
@@ -21,6 +46,76 @@ function grid() {
   x.strokeStyle = '#c4c4c4';
   x.lineWidth = 4;
   x.strokeRect(0, 0, n, n);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+// Greys that the colour of a material is multiplied with. Each repeats, and covers TILE metres
+const PICTURES = {
+  plain() {},
+  sand(x, n, r) {
+    for (let i = 0; i < 2600; i++) {
+      x.fillStyle = r() < 0.5 ? 'rgba(90,60,30,.12)' : 'rgba(255,255,255,.35)';
+      x.fillRect(r() * n, r() * n, 2, 2);
+    }
+  },
+  plaster(x, n, r) {
+    PICTURES.sand(x, n, r);
+    for (let i = 0; i < 9; i++) {
+      x.fillStyle = `rgba(110,80,50,${0.02 + r() * 0.03})`;
+      x.fillRect(r() * (n - 120), r() * (n - 80), 40 + r() * 80, 20 + r() * 60);
+    }
+  },
+  slabs(x, n, r) {
+    for (let a = 0; a < 2; a++)
+      for (let b = 0; b < 2; b++) {
+        const g = 226 + Math.floor(r() * 29);
+        x.fillStyle = `rgb(${g},${g},${g})`;
+        x.fillRect((a * n) / 2, (b * n) / 2, n / 2, n / 2);
+        x.strokeStyle = 'rgba(90,70,50,.45)';
+        x.lineWidth = 3;
+        x.strokeRect((a * n) / 2, (b * n) / 2, n / 2, n / 2);
+      }
+    PICTURES.sand(x, n, r);
+  },
+  bricks(x, n, r) {
+    const h = n / 8,
+      w = n / 4;
+    x.fillStyle = '#b9ab9c';
+    x.fillRect(0, 0, n, n);
+    for (let j = 0; j < 8; j++)
+      for (let i = 0; i < 4; i++) {
+        const g = 215 + Math.floor(r() * 40);
+        x.fillStyle = `rgb(${g},${g},${g})`;
+        // every second row is moved half a brick, and the one that sticks out comes back in on the other side
+        const at = i * w + (j % 2 ? w / 2 : 0);
+        for (const o of [0, -n]) x.fillRect(at + o + 2, j * h + 2, w - 4, h - 4);
+      }
+  },
+  planks(x, n, r) {
+    for (let i = 0; i < 8; i++) {
+      const g = 200 + Math.floor(r() * 55);
+      x.fillStyle = `rgb(${g},${g},${g})`;
+      x.fillRect(0, (i * n) / 8, n, n / 8);
+      x.fillStyle = 'rgba(40,25,10,.55)';
+      x.fillRect(0, (i * n) / 8, n, 3);
+    }
+  },
+  stripes(x, n) {
+    x.fillStyle = '#cfc6b4';
+    for (let i = 0; i < 4; i++) x.fillRect((i * n) / 4, 0, n / 10, n);
+  },
+};
+function picture(name) {
+  const c = document.createElement('canvas'),
+    n = (c.width = c.height = 256),
+    x = c.getContext('2d');
+  let s = 7;
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, n, n);
+  PICTURES[name](x, n, () => (s = (s * 16807) % 2147483647) / 2147483647);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -143,11 +238,13 @@ function sign(letter, s) {
 export function buildScenery(world, scene) {
   if (plan.id === 'planet') return buildPlanet(world, scene);
   const root = new THREE.Group(),
-    map = grid(),
+    pics = {},
     by = {};
   for (const b of world.map.boxes) if (b.v) (by[b.m] ||= []).push(b);
   for (const m in by) {
-    const mesh = new THREE.Mesh(boxes(by[m]), new THREE.MeshLambertMaterial({ color: MATERIALS[m] ?? 0xff00ff, map }));
+    const [color, name] = [MATERIALS[m] ?? 0xff00ff].flat(),
+      map = (pics[name || 'grid'] ||= name ? picture(name) : grid());
+    const mesh = new THREE.Mesh(boxes(by[m]), new THREE.MeshLambertMaterial({ color, map }));
     mesh.castShadow = mesh.receiveShadow = true;
     root.add(mesh);
   }

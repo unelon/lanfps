@@ -14,6 +14,52 @@ export class World {
         for (let x = Math.max(0, Math.floor(b.x0 / S)); x <= Math.min(N - 1, Math.floor((b.x1 - 1e-6) / S)); x++) this.cells[z * N + x].push(i);
     });
     this.hit = { t: 0, nx: 0, ny: 0, nz: 0, box: null };
+    this.fixed = this.boxes.length; // everything after this was built during a match
+    this.spare = [];
+  }
+  // the cells a box stands in
+  _cells(b, f) {
+    for (let z = Math.max(0, Math.floor(b.z0 / S)); z <= Math.min(M - 1, Math.floor((b.z1 - 1e-6) / S)); z++)
+      for (let x = Math.max(0, Math.floor(b.x0 / S)); x <= Math.min(N - 1, Math.floor((b.x1 - 1e-6) / S)); x++) f(this.cells[z * N + x]);
+  }
+  // put a box into the world, and take it out again
+  add(b) {
+    const i = this.spare.length ? this.spare.pop() : this.boxes.length;
+    b.at = i;
+    this.boxes[i] = b;
+    if (i >= this.stamp.length) {
+      const s = new Int32Array(this.stamp.length + 256);
+      s.set(this.stamp);
+      this.stamp = s;
+    }
+    this._cells(b, (c) => c.push(i));
+    return b;
+  }
+  remove(b) {
+    if (this.boxes[b.at] !== b) return;
+    this._cells(b, (c) => {
+      const k = c.indexOf(b.at);
+      if (k >= 0) c.splice(k, 1);
+    });
+    this.boxes[b.at] = null;
+    this.spare.push(b.at);
+  }
+  // only the map itself is left
+  sweep() {
+    for (let i = this.fixed; i < this.boxes.length; i++) if (this.boxes[i]) this.remove(this.boxes[i]);
+    this.boxes.length = this.fixed;
+    this.spare = [];
+  }
+  // the highest top under a footprint, no higher than y
+  under(x0, z0, x1, z1, y, not = null) {
+    let top = null;
+    this._cells({ x0, z0, x1, z1 }, (c) => {
+      for (const i of c) {
+        const b = this.boxes[i];
+        if (b !== not && x0 < b.x1 && x1 > b.x0 && z0 < b.z1 && z1 > b.z0 && b.y1 <= y && (top === null || b.y1 > top)) top = b.y1;
+      }
+    });
+    return top;
   }
 
   // Nearest hit along a ray, or null. The returned object is reused between calls.

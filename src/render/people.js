@@ -1,7 +1,7 @@
 // The players: plain figures in their team's colour. Replace Body to use your own models.
 // Keep the head where headOf (src/sim/game.js) says it is, because that is where headshots count.
 import * as THREE from 'three';
-import { makeWeapon } from './weapons.js';
+import { makeWeapon, poseUmbrella, opened, GRIP } from './weapons.js';
 
 export const COLOR = { atk: new THREE.Color(0xe8663c), def: new THREE.Color(0x4a90e2) };
 const cube = new THREE.BoxGeometry(1, 1, 1),
@@ -78,6 +78,9 @@ export class Body {
       };
     const a = to(H.b);
     this.head.position.set(...a);
+    // a pilot wears goggles
+    const air = !!p.fly;
+    this.visor.scale.set(air ? 0.21 : 0.17, air ? 0.1 : 0.05, air ? 0.11 : 0.06);
     this.visor.position.set(a[0], a[1] + 0.01, a[2] - 0.105);
     this.helm.position.set(a[0], a[1] + 0.05, a[2]);
     this.helm.visible = !!p.helm;
@@ -94,6 +97,12 @@ export class Body {
       l.scale.set(0.15, hip, 0.17);
       l.position.set(i ? 0.11 : -0.11, hip / 2, s * hip * 0.3 + lean * 0.3);
       l.rotation.x = -s * 0.6;
+      // astride: a leg down each side of the mount
+      if (p.mount) {
+        l.scale.set(0.15, 0.72, 0.17);
+        l.position.set(i ? 0.31 : -0.31, hip - 0.3, -0.06);
+        l.rotation.x = 0.2;
+      }
     });
 
     // what they hold
@@ -109,19 +118,35 @@ export class Body {
       kick = since >= 0 && since < 0.25 ? 1 - since / 0.25 : 0;
     const hy = top - 0.1,
       busy = p.reloadEnd || p.use ? 0.5 : 0;
-    this.hold.position.set(0.13, hy, -0.38 + lean + (melee ? -kick * 0.35 : kick * 0.06) + (p.draw || 0) * 0.05);
+    const pair = !!this.cur?.sides;
+    this.hold.position.set(pair ? 0 : 0.13, hy, -0.38 + lean + (melee ? -kick * 0.35 : kick * 0.06) + (p.draw || 0) * 0.05);
     this.hold.rotation.set(p.pitch - busy + (melee ? -kick * 0.8 : 0), 0, 0);
+    // an umbrella is held where canopyOf (src/sim/game.js) says it stops shots
+    const brolly = !!this.cur?.canopy;
+    if (brolly) {
+      const C = g.canopyOf(p),
+        [x, y, z] = to(C.at),
+        tip = Math.asin(C.n[1]),
+        back = GRIP - (since >= 0 && since < 0.32 ? Math.sin((since / 0.32) * Math.PI) * 0.22 : 0);
+      this.hold.position.set(x, y - Math.sin(tip) * back, z + Math.cos(tip) * back);
+      this.hold.rotation.set(tip, 0, 0);
+      poseUmbrella(this.cur, p.use ? 0 : opened(g, p), it.mag);
+    }
+    if (this.id === 'shield') {
+      this.hold.position.set(0, hy, -0.42 + lean);
+      this.hold.rotation.set(0, 0, 0);
+    }
     this.arms.forEach((m, i) => {
       const sx = i ? 0.25 : -0.25,
-        hx = i ? 0.15 : 0.05,
-        hz = this.hold.position.z - (i ? 0 : 0.12),
+        hx = brolly ? (i ? 0.03 : -0.03) : pair ? (i ? 0.2 : -0.2) : i ? 0.15 : 0.05,
+        hz = this.hold.position.z - (i || pair ? 0 : brolly ? -0.06 : 0.12),
         dx = hx - sx,
-        dy = -0.02,
+        dy = brolly ? this.hold.position.y - hy : -0.02,
         dz = hz - lean,
         l = Math.hypot(dx, dy, dz);
       m.scale.set(0.1, 0.1, l);
       m.position.set(sx + dx / 2, hy + dy / 2, lean + dz / 2);
-      m.rotation.set(0, Math.atan2(dx, dz), 0);
+      m.rotation.set(brolly ? -Math.asin(dy / l) : 0, Math.atan2(dx, dz), 0, 'YXZ');
     });
 
     // falling over, away from the blow

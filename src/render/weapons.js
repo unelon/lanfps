@@ -2,7 +2,8 @@
 // The same model is used in your hands, in other players' hands, on the ground and as a picture in the shop.
 // To use a real model, load it (for example with GLTFLoader) and return it from makeWeapon instead.
 import * as THREE from 'three';
-import { W } from '../sim/weapons.js';
+import { W, CANOPY } from '../sim/weapons.js';
+import { SPECIAL } from './gadgets.js';
 import { FRUIT, fruit } from './fruit.js';
 
 const DARK = 0x33383e,
@@ -72,7 +73,15 @@ export const SHAPES = {
     [0.22, 0.1, 0.16, 0, 0, 0, 0x8f3226],
     [0.12, 0.03, 0.08, 0, 0.06, 0, DARK],
   ],
-  // these two are only pictures in the shop
+  // what you steer the drone with
+  pad: [
+    [0.24, 0.05, 0.13, 0, 0, 0, 0xf4efe2],
+    [0.16, 0.01, 0.09, 0, 0.03, 0, DARK],
+    [0.02, 0.04, 0.02, -0.09, 0.04, 0, 0x5fd0c0],
+    [0.02, 0.04, 0.02, 0.09, 0.04, 0, 0x5fd0c0],
+    [0.008, 0.18, 0.008, 0.1, 0.1, -0.06, DARK],
+  ],
+  // these are only pictures in the shop
   vest: [
     [0.4, 0.46, 0.2, 0, 0, 0, 0x5a6672],
     [0.1, 0.12, 0.2, -0.13, 0.28, 0, 0x5a6672],
@@ -87,17 +96,242 @@ export const SHAPES = {
     [0.1, 0.03, 0.13, 0, 0, 0, 0xffffff],
     [0.03, 0.1, 0.13, 0, 0, 0, 0xffffff],
   ],
+  barding: [
+    [0.46, 0.2, 0.2, 0, 0, 0, 0x8d9aa6],
+    [0.13, 0.26, 0.22, -0.2, -0.05, 0, 0x5a6672],
+    [0.13, 0.26, 0.22, 0.2, -0.05, 0, 0x5a6672],
+    [0.14, 0.2, 0.2, -0.28, 0.17, 0, 0x8d9aa6],
+    [0.22, 0.1, 0.2, -0.36, 0.28, 0, 0x5a6672],
+  ],
+  saddle: [
+    [0.5, 0.07, 0.2, 0, 0, 0, 0x8a5230],
+    [0.1, 0.14, 0.2, 0.22, 0.08, 0, 0x8a5230],
+    [0.06, 0.1, 0.06, -0.21, 0.08, 0, DARK],
+    [0.26, 0.24, 0.22, -0.02, -0.14, 0, 0x5c3219],
+    [0.03, 0.2, 0.23, -0.02, -0.26, 0, DARK],
+    [0.12, 0.03, 0.23, -0.02, -0.37, 0, GREY],
+  ],
 };
 
+// four legs of the drone, each with its rotor: [x, z, size]
+const ROTORS = [
+  [-0.15, -0.1, 0.11],
+  [0.15, -0.1, 0.11],
+  [-0.12, 0.1, 0.085],
+  [0.12, 0.1, 0.085],
+];
 const cache = {};
 const solid = (color) => (cache[color] ||= new THREE.MeshLambertMaterial({ color }));
 const cube = new THREE.BoxGeometry(1, 1, 1),
   ball = new THREE.SphereGeometry(0.07, 16, 12);
 
+// A square plate standing on its corner, with a lamp at each corner and a lens in the middle. Its back is towards -z, the wall.
+// lens is a mesh of its own, so it can take the colour of its team and blink
+function makeTrap(group) {
+  const plate = new THREE.Group(),
+    box = (x, y, z, px, py, pz, col, to = plate) => {
+      const m = new THREE.Mesh(cube, solid(col));
+      m.scale.set(x, y, z);
+      m.position.set(px, py, pz);
+      m.castShadow = true;
+      to.add(m);
+      return m;
+    };
+  plate.rotation.z = Math.PI / 4;
+  box(0.22, 0.22, 0.03, 0, 0, -0.03, DARK);
+  box(0.18, 0.18, 0.05, 0, 0, 0, 0xe9e0cc);
+  for (const x of [-1, 1]) for (const y of [-1, 1]) box(0.045, 0.045, 0.06, x * 0.085, y * 0.085, 0, 0x7b4b94);
+  box(0.09, 0.09, 0.03, 0, 0, 0.035, DARK);
+  const lens = new THREE.Mesh(cube, new THREE.MeshBasicMaterial({ color: W.trap.color }));
+  lens.scale.set(0.05, 0.05, 0.03);
+  lens.position.z = 0.05;
+  plate.add(lens);
+  group.add(plate);
+  return { id: 'trap', group, lens, muzzle: [0, 0, 0.06] };
+}
+
+// ---- the Mayfly
+// An insect of a drone: one big glass eye, a rotor in a ring at the end of each wing, and a striped tail that carries the charge.
+// eye takes the colour of its team, blades spin
+const hoop = new THREE.TorusGeometry(1, 0.09, 6, 20),
+  dome = new THREE.SphereGeometry(1, 16, 12),
+  blur = new THREE.MeshBasicMaterial({ color: 0xdff5f0, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }),
+  disc = new THREE.CircleGeometry(1, 20);
+function makeMayfly(group) {
+  const put = (geo, mat, s, at, to = group) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.scale.set(...s);
+      m.position.set(...at);
+      m.castShadow = mat !== blur;
+      to.add(m);
+      return m;
+    },
+    TEAL = solid(0x5fd0c0),
+    SHELL = solid(0xf4efe2),
+    INK = solid(DARK);
+  put(dome, SHELL, [0.055, 0.05, 0.09], [0, 0, -0.02]);
+  const eye = put(dome, new THREE.MeshBasicMaterial({ color: W.mayfly.color }), [0.036, 0.036, 0.03], [0, 0.004, -0.095]);
+  put(dome, INK, [0.046, 0.046, 0.034], [0, 0.004, -0.082]);
+  // the tail, thinner and thinner and a little raised
+  for (let i = 0; i < 6; i++) {
+    const s = 0.036 - i * 0.004;
+    put(dome, i % 2 ? INK : solid(0xf2a93b), [s, s, 0.026], [0, 0.004 + i * i * 0.0022, 0.075 + i * 0.034]);
+  }
+  for (const x of [-1, 1]) put(cube, INK, [0.004, 0.004, 0.09], [x * 0.012, 0.075, 0.3]).rotation.set(-0.5, x * 0.3, 0);
+  const blades = ROTORS.map(([x, z, r]) => {
+    const l = Math.hypot(x, z),
+      arm = put(cube, INK, [0.014, 0.01, l], [x / 2, 0.022, z / 2]);
+    arm.rotation.y = Math.atan2(x, z);
+    put(hoop, TEAL, [r, r, r], [x, 0.03, z]).rotation.x = Math.PI / 2;
+    put(disc, blur, [r * 0.92, r * 0.92, 1], [x, 0.03, z]).rotation.x = -Math.PI / 2;
+    const b = new THREE.Group();
+    b.position.set(x, 0.032, z);
+    put(cube, INK, [r * 1.75, 0.005, 0.014], [0, 0, 0], b);
+    put(cube, INK, [0.02, 0.022, 0.02], [0, 0, 0], b);
+    group.add(b);
+    return b;
+  });
+  return { id: 'mayfly', group, eye, blades, muzzle: [0, 0, -0.13] };
+}
+
+// ---- the umbrella
+// Eight panels in eight colours: a cream star in the middle, and round the edge a band in the colour from across the canopy
+const PANELS = [0xe8443a, 0xf58a2c, 0xf9d13e, 0x4fb84c, 0x25b5b0, 0x3a72e0, 0x8a4fd0, 0xf062a4],
+  CREAM = 0xfff3da,
+  DOME = 0.26, // how deep the canopy is
+  GRIP = 0.42; // from the hand to the middle of the canopy
+export { GRIP };
+// a point on the cloth: k from the middle to the edge, a the angle, u across the panel
+const cloth = (k, a, u, off = 0) => {
+  const r = CANOPY.r * k * (1 - 0.05 * k * k * Math.sin(u * Math.PI));
+  return [Math.cos(a) * r, Math.sin(a) * r, DOME * (k * k - 0.55) + off];
+};
+let canopyGeo, ribGeo;
+function sew() {
+  const pos = [],
+    col = [],
+    bones = [],
+    n = PANELS.length,
+    across = 6,
+    rows = [0, 0.14, 0.3, 0.48, 0.66, 0.82, 1],
+    c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const A = (u) => ((i + u) / n) * Math.PI * 2 + Math.PI / n;
+    for (let j = 0; j < across; j++)
+      for (let r = 0; r < rows.length - 1; r++) {
+        const u = [j / across, (j + 1) / across],
+          mid = Math.abs((u[0] + u[1]) / 2 - 0.5) * 2,
+          p = (k, v) => cloth(rows[k], A(v), v);
+        c.set(r === rows.length - 2 ? PANELS[(i + 3) % n] : r < (mid < 0.4 ? 2 : 1) ? CREAM : PANELS[i]);
+        for (const v of [p(r, u[0]), p(r + 1, u[0]), p(r + 1, u[1]), p(r, u[0]), p(r + 1, u[1]), p(r, u[1])]) {
+          pos.push(...v);
+          col.push(c.r, c.g, c.b);
+        }
+      }
+    // the rib along the seam, on the inside
+    const a = A(0),
+      sx = -Math.sin(a) * 0.006,
+      sy = Math.cos(a) * 0.006;
+    for (let r = 0; r < rows.length - 1; r++) {
+      const p = cloth(rows[r], a, 0, 0.008),
+        q = cloth(rows[r + 1], a, 0, 0.008),
+        P = [
+          [p[0] - sx, p[1] - sy, p[2]],
+          [p[0] + sx, p[1] + sy, p[2]],
+          [q[0] + sx, q[1] + sy, q[2]],
+          [q[0] - sx, q[1] - sy, q[2]],
+        ];
+      for (const k of [0, 1, 2, 0, 2, 3]) bones.push(...P[k]);
+    }
+  }
+  const make = (v) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    return g;
+  };
+  canopyGeo = make(pos);
+  canopyGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  canopyGeo.computeVertexNormals();
+  ribGeo = make(bones);
+  ribGeo.computeVertexNormals();
+}
+const bone = new THREE.MeshLambertMaterial({ color: DARK, side: THREE.DoubleSide }),
+  hook = new THREE.TorusGeometry(0.045, 0.012, 8, 14, Math.PI);
+// canopy is a group of its own, so it can fold. fabric belongs to this one umbrella, so you can see through your own
+function makeUmbrella(group) {
+  if (!canopyGeo) sew();
+  const canopy = new THREE.Group(),
+    fabric = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+    box = (x, y, z, px, py, pz, col) => {
+      const m = new THREE.Mesh(cube, solid(col));
+      m.scale.set(x, y, z);
+      m.position.set(px, py, pz);
+      group.add(m);
+    };
+  canopy.add(new THREE.Mesh(canopyGeo, fabric), new THREE.Mesh(ribGeo, bone));
+  canopy.position.z = -GRIP;
+  group.add(canopy);
+  const tip = GRIP + DOME * 0.55;
+  box(0.016, 0.016, tip + 0.12, 0, 0, 0.12 - (tip + 0.12) / 2, 0xd5dbe0);
+  box(0.022, 0.022, 0.07, 0, 0, -tip - 0.035, DARK);
+  box(0.034, 0.034, 0.12, 0, 0, 0.06, WOOD);
+  const h = new THREE.Mesh(hook, solid(WOOD));
+  h.position.set(0, -0.045, 0.12);
+  h.rotation.set(0, Math.PI / 2, 0);
+  h.rotation.order = 'YXZ';
+  h.rotation.z = -Math.PI / 2;
+  group.add(h);
+  // the tears that show how much it has taken
+  const holes = Array.from({ length: 12 }, (_, i) => {
+    const m = new THREE.Mesh(ball, solid(0x1d2024)),
+      a = i * 2.4 + 0.5,
+      k = 0.28 + ((i * 7) % 12) * 0.052;
+    m.position.set(...cloth(k, a, 0.5));
+    m.scale.set(0.34 + (i % 3) * 0.12, 0.3, 0.16);
+    m.rotation.z = a;
+    m.visible = false;
+    canopy.add(m);
+    return m;
+  });
+  group.traverse((o) => {
+    o.castShadow = true;
+  });
+  return { id: 'umbrella', group, canopy, fabric, holes, muzzle: [0, 0, -tip - 0.07] };
+}
+// k: how far it is open, 0 to 1. left: what the canopy can still take
+export function poseUmbrella(w, k, left = W.umbrella.mag) {
+  const s = 0.1 + 0.9 * k;
+  w.canopy.scale.set(s, s, 2.1 - 1.1 * k);
+  const n = Math.ceil((1 - left / W.umbrella.mag) * w.holes.length);
+  w.holes.forEach((m, i) => {
+    m.visible = i < n && k > 0.5;
+  });
+}
+export const opened = (g, p) => {
+  const k = Math.min(1, Math.max(0, (g.time - p.drawAt) / W.umbrella.open));
+  return 1 - (1 - k) ** 3;
+};
+
+// one of these in each hand
+const PAIRS = { snipers: 'sniper' };
 // { group, muzzle }: muzzle is where shots seem to come out
+// A pair also has sides, the left and the right one, and muzzles to match
 export function makeWeapon(id) {
+  if (PAIRS[id]) {
+    const group = new THREE.Group(),
+      two = [-0.2, 0.2].map((x) => {
+        const one = makeWeapon(PAIRS[id]);
+        one.group.position.x = x;
+        group.add(one.group);
+        return one;
+      });
+    return { id, group, sides: two.map((o) => o.group), muzzles: two.map((o) => o.muzzle), muzzle: two[1].muzzle, hand: 1 };
+  }
   const group = new THREE.Group(),
     w = W[id];
+  if (id === 'trap') return makeTrap(group);
+  if (id === 'umbrella') return makeUmbrella(group);
+  if (id === 'mayfly') return makeMayfly(group);
   let far = 0;
   if (FRUIT[id]) {
     const { mesh, muzzle } = fruit(id);
@@ -111,6 +345,10 @@ export function makeWeapon(id) {
     cap.scale.set(0.04, 0.05, 0.04);
     cap.position.y = 0.08;
     group.add(cap);
+  } else if (SPECIAL[id]) {
+    const m = SPECIAL[id]();
+    group.add(m);
+    far = new THREE.Box3().setFromObject(m).min.z;
   } else
     for (const [x, y, z, px, py, pz, col] of SHAPES[id] || SHAPES.pistol) {
       const m = new THREE.Mesh(cube, solid(col));

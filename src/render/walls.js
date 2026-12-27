@@ -4,6 +4,7 @@ import { CELL, GW } from '../sim/map.js';
 import { card, SHAPE } from './card.js';
 
 const TALL = 2.4; // anything this high that you can see is a wall too
+const TREE = ['bark', 'leaf'];
 export function paper() {
   const map = new THREE.CanvasTexture(card());
   map.colorSpace = THREE.SRGBColorSpace;
@@ -39,7 +40,7 @@ export function faceWalls(m) {
     idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
   };
   for (const b of m.boxes) {
-    if (!b.v || b.floor || (b.k === 'wood' && !b.wall)) continue;
+    if (!b.v || b.floor || TREE.includes(b.m) || (b.k === 'wood' && !b.wall)) continue;
     if (!b.wall && b.m !== 'wall' && b.y1 - b.y0 < TALL) continue;
     for (const [nx, nz] of [
       [0, 1],

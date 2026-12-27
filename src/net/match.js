@@ -4,7 +4,7 @@ import { Nav } from '../sim/nav.js';
 import { Game, RULES, NAMES } from '../sim/game.js';
 import { SKILL } from '../sim/bots.js';
 import { spawns, useMap, buildMap } from '../sim/map.js';
-import { slow, quick, own, shot, nade, packEvent, unbits } from './wire.js';
+import { slow, quick, own, shot, nade, drone, packEvent, unbits } from './wire.js';
 import { hostDo } from './hostdo.js';
 let post = () => {};
 const TICK = 1 / 64,
@@ -215,7 +215,14 @@ export const room = {
         Math.round(o.z * 100) / 100,
         Math.round((o.yaw || 0) * 100) / 100,
       ]),
+      dp: g.droppings.map((d) => ['x', 'y', 'z'].map((k) => Math.round(d[k] * 100) / 100)),
+      ms: ['atk', 'def'].map((t) => g.mountSpots[t] && ['x', 'y', 'z'].map((k) => Math.round(g.mountSpots[t][k] * 100) / 100)),
+      mt: g.mounts.map((m) => [m.team, Math.round(m.x * 100) / 100, Math.round(m.y * 100) / 100, Math.round(m.z * 100) / 100, Math.round(m.yaw * 100) / 100]),
       cl: g.clouds.map((c) => [id(c), c.kind, c.x, c.y, c.z, c.r, c.t0, c.t1, c.by.id]),
+      tr: g.traps.map((o) => [id(o), o.x, o.y, o.z, o.nx, o.nz, o.len, o.at, o.team, o.by.id]),
+      // what people built: only looked at again when something changed
+      cr: g.crates.map((b) => [b.id, b.x0 + 0.5, Math.round(b.y0 * 1000) / 1000, b.z0 + 0.5]),
+      tu: g.turrets.map((b) => [b.id, b.x, Math.round(b.y * 1000) / 1000, b.z, b.side, b.foe ? b.foe.id : -1]),
       sp: ['atk', 'def'].map((t) =>
         g.councils[t].recent(1.5).map((s) => [s.q.id, Math.round(s.x * 10) / 10, Math.round(s.z * 10) / 10, Math.round(s.t * 10) / 10]),
       ),
@@ -258,7 +265,13 @@ export const room = {
       }
     }
     for (const id of this.gone) L.p.delete(id);
-    const base = { t: Math.round(now * 1e4) / 1e4, f: g.players.filter((p) => p.alive).map(quick), s: g.shots.map(shot), c: g.thrown.map(nade) },
+    const base = {
+        t: Math.round(now * 1e4) / 1e4,
+        f: g.players.filter((p) => p.alive).map(quick),
+        s: g.shots.map(shot),
+        c: g.thrown.map(nade),
+        d: g.drones.map(drone),
+      },
       tail = {};
     if (np) tail.p = P;
     if (nw) tail.w = w;
@@ -346,7 +359,8 @@ export function hear({ k, id, name, m }) {
     }
     return;
   }
-  if (m.k === 'sel' && [1, 2, 3, 4, 5].includes(m.s)) g.select(b, m.s);
+  if (b.charm && b.charm.h !== p) return; // someone else moves your hands right now
+  if (m.k === 'sel' && [1, 2, 3, 4, 5, 6].includes(m.s)) g.select(b, m.s);
   else if (m.k === 'buy' && typeof m.id === 'string') {
     try {
       g.buy(b, m.id);
