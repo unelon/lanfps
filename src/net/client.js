@@ -34,7 +34,7 @@ export class Net {
     if (this.ws && this.ws.readyState < 2) return;
     clearTimeout(this.again);
     const ws = (this.ws = new WebSocket(
-      `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/play?me=${(this.id ||= 1e6 + Math.floor(Math.random() * 9e15))}`,
+      `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/play?game=lan-fps&me=${(this.id ||= 1e6 + Math.floor(Math.random() * 9e15))}`,
     ));
     ws.onopen = () => {
       this.ok = true;
